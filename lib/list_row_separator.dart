@@ -137,9 +137,9 @@ class _RenderListRowSeparator extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  double get _thickness {
+  int get _pixels {
     final pixels = (_devicePixelRatio * 0.75).round();
-    return (pixels < 1 ? 1 : pixels) / _devicePixelRatio;
+    return pixels < 1 ? 1 : pixels;
   }
 
   @override
@@ -220,10 +220,19 @@ class _RenderListRowSeparator extends RenderProxyBox {
     final overhang = _pixelOverhang() ?? 0;
     _paintedOverhang = overhang;
     final bottom = size.height - overhang / _devicePixelRatio;
-    context.canvas.drawRect(
-      Rect.fromLTRB(left, bottom - _thickness, right, bottom).shift(offset),
-      Paint()..color = _color,
-    );
+    // A hairline keeps MSAA from dithering the line: one line per device
+    // pixel, each centred on the half-pixel the overhang snap already found.
+    final paint = Paint()
+      ..color = _color
+      ..strokeWidth = 0;
+    for (var index = 0; index < _pixels; index++) {
+      final y = bottom - (index + 0.5) / _devicePixelRatio;
+      context.canvas.drawLine(
+        Offset(left, y) + offset,
+        Offset(right, y) + offset,
+        paint,
+      );
+    }
   }
 }
 
