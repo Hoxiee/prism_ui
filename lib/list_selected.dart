@@ -16,6 +16,7 @@ class DecorationListItem extends StatefulWidget {
   final Widget title;
   final Widget? subtitle;
   final Widget? leading;
+  final bool useItemIcon;
   final Widget? trailing;
   final bool? isSelected;
   final bool fillsSelection;
@@ -40,6 +41,7 @@ class DecorationListItem extends StatefulWidget {
     this.contentPadding,
     required this.title,
     this.leading,
+    this.useItemIcon = false,
     this.trailing,
     this.subtitle,
     this.isSelected,
@@ -116,11 +118,9 @@ class _DecorationListItemState extends State<DecorationListItem> {
         onPressed: proxyDecorator ? null : widget.onPressed,
         child: _FillsBoundedHeight(
           child: ListRow(
-            leading: widget.leading == null
-                ? null
-                : contrast(
-                    IgnorePointer(ignoring: sorting, child: widget.leading),
-                  ),
+            leading: contrast(widget.leading),
+            useItemIcon: widget.useItemIcon,
+            leadingIgnoresPointer: sorting,
             padding:
                 widget.contentPadding ??
                 EdgeInsetsDirectional.only(

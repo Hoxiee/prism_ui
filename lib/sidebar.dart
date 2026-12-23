@@ -1308,7 +1308,7 @@ class _SidebarButtonState extends State<_SidebarButton>
           shape: _itemShape,
           child: PressRegion(
             onTap: widget.onTap,
-            onPressedChanged: _setPressed,
+            onPressChange: _setPressed,
             shape: _itemShape,
             fill: widget.selected == true ? widget.colors.selectedFill : null,
             overlay: widget.colors.overlay,

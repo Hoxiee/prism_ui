@@ -289,23 +289,24 @@ class _AnimatedEntriesState extends State<AnimatedEntries>
     if (widget.grouped) {
       _transitions.place(_entries.map(_keyOf));
     }
-    return Column(
-      children: [
-        for (final entry in _entries)
-          if (_keyOf(entry) case final key)
-            EntryTransition(
-              key: key,
-              animation: _transitions.animationOf(key),
-              leaving: _transitions.isLeaving(key),
-              child: widget.grouped
-                  ? ItemPositionProvider(
-                      position: _transitions.positionOf(key),
-                      child: entry,
-                    )
-                  : entry,
-            ),
-      ],
-    );
+    final children = [
+      for (final entry in _entries)
+        if (_keyOf(entry) case final key)
+          EntryTransition(
+            key: key,
+            animation: _transitions.animationOf(key),
+            leaving: _transitions.isLeaving(key),
+            child: widget.grouped
+                ? ItemPositionProvider(
+                    position: _transitions.positionOf(key),
+                    child: entry,
+                  )
+                : entry,
+          ),
+    ];
+    return widget.grouped
+        ? Column(children: children)
+        : SectionColumn(children: children);
   }
 }
 

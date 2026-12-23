@@ -39,7 +39,7 @@ class SheetsPage extends StatelessWidget {
           const Note('Pages push inside the sheet and resize it.'),
           for (var i = 0; i < depth * 2; i++) Text('Row ${i + 1}'),
           FilledButton(
-            onPressed: () => showInSheet<void>(
+            onPressed: () => showNestedSheet<void>(
               context,
               builder: (context) => _page(context, depth + 1),
             ),

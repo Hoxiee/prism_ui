@@ -151,6 +151,7 @@ class ThemeData {
     return ThemeData._(
       colorScheme: scheme,
       platform: effectivePlatform,
+      elevatedColorScheme: elevatedColorScheme ?? scheme.elevated,
       fontFamily: fontFamily,
       fontFamilyFallback: fontFamilyFallback,
       visualDensity:
@@ -161,7 +162,6 @@ class ThemeData {
           (desktop ? TapTargetSize.shrinkWrap : TapTargetSize.padded),
       scaffoldBackgroundColor:
           scaffoldBackgroundColor ?? SurfaceLevel.page.colorOf(scheme),
-      elevatedColorScheme: elevatedColorScheme,
       tooltipTheme: tooltipTheme,
     );
   }
@@ -169,27 +169,46 @@ class ThemeData {
   ThemeData._({
     required this.colorScheme,
     required this.platform,
+    required ColorScheme elevatedColorScheme,
     required this.fontFamily,
     required this.fontFamilyFallback,
     required this.visualDensity,
     required this.tapTargetSize,
     required this.scaffoldBackgroundColor,
-    required this.elevatedColorScheme,
     required this.tooltipTheme,
-  });
+  }) : _elevatedColorScheme = elevatedColorScheme;
 
   static final _fallbacks = <TargetPlatform, ThemeData>{};
 
   final ColorScheme colorScheme;
   final TargetPlatform platform;
+  final ColorScheme _elevatedColorScheme;
   final String? fontFamily;
   final List<String>? fontFamilyFallback;
   final VisualDensity visualDensity;
   final TapTargetSize tapTargetSize;
   final Color scaffoldBackgroundColor;
 
+  /// What sheets present with: `.agents/surfaces.md`. It presents with itself,
+  /// so a sheet over a sheet lifts no further.
+  late final ThemeData elevated = identical(_elevatedColorScheme, colorScheme)
+      ? this
+      : ThemeData._(
+          colorScheme: _elevatedColorScheme,
+          platform: platform,
+          elevatedColorScheme: _elevatedColorScheme,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+          visualDensity: visualDensity,
+          tapTargetSize: tapTargetSize,
+          scaffoldBackgroundColor: SurfaceLevel.page.colorOf(
+            _elevatedColorScheme,
+          ),
+          tooltipTheme: tooltipTheme,
+        );
+
   /// What sheets present with, where it differs: `.agents/surfaces.md`.
-  final ColorScheme? elevatedColorScheme;
+  ColorScheme? get elevatedColorScheme => _elevatedColorScheme;
 
   /// How a [Tooltip] draws its box; the defaults when unset.
   final TooltipThemeData? tooltipTheme;
@@ -228,6 +247,7 @@ class ThemeData {
         : Brightness.dark;
   }
 
+  /// A new [colorScheme] takes its own elevated scheme and page color.
   ThemeData copyWith({
     ColorScheme? colorScheme,
     Brightness? brightness,
@@ -241,17 +261,21 @@ class ThemeData {
     TooltipThemeData? tooltipTheme,
   }) {
     final scheme = colorScheme ?? this.colorScheme;
-    return ThemeData(
+    return ThemeData._(
       colorScheme: scheme,
       platform: platform ?? this.platform,
+      elevatedColorScheme:
+          elevatedColorScheme ??
+          (colorScheme == null ? _elevatedColorScheme : scheme.elevated),
       fontFamily: fontFamily ?? this.fontFamily,
       fontFamilyFallback: fontFamilyFallback ?? this.fontFamilyFallback,
       visualDensity: visualDensity ?? this.visualDensity,
       tapTargetSize: tapTargetSize ?? this.tapTargetSize,
       scaffoldBackgroundColor:
           scaffoldBackgroundColor ??
-          (colorScheme == null ? this.scaffoldBackgroundColor : null),
-      elevatedColorScheme: elevatedColorScheme ?? this.elevatedColorScheme,
+          (colorScheme == null
+              ? this.scaffoldBackgroundColor
+              : SurfaceLevel.page.colorOf(colorScheme)),
       tooltipTheme: tooltipTheme ?? this.tooltipTheme,
     );
   }
