@@ -1,10 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals, protected;
-import 'package:flutter/scheduler.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
-
-part 'line_chart_motion.dart';
 
 class LineChart extends StatefulWidget {
   const LineChart({
@@ -14,24 +11,9 @@ class LineChart extends StatefulWidget {
     required this.capacity,
     required this.minScale,
     required this.color,
-    required this.baselineRatio,
-  }) : _monotone = false,
-       assert(capacity > 1),
+  }) : assert(capacity > 1),
        assert(minScale > 0);
 
-  const LineChart.monotone({
-    super.key,
-    required this.values,
-    required this.revision,
-    required this.capacity,
-    required this.minScale,
-    required this.color,
-  }) : _monotone = true,
-       baselineRatio = 1,
-       assert(capacity > 1),
-       assert(minScale > 0);
-
-  final bool _monotone;
   final List<double> values;
 
   /// Advances by one for each sample appended to [values]. Any other change,
@@ -44,14 +26,6 @@ class LineChart extends StatefulWidget {
   final double minScale;
 
   final Color color;
-
-  /// Where the zero line sits, as a share of the height from the top.
-  final double baselineRatio;
-
-  /// Return null to replace the window, zero to keep it, or the appended count.
-  @protected
-  int? appendedSince(covariant LineChart previous) =>
-      revision - previous.revision;
 
   @override
   State<LineChart> createState() => _LineChartState();
@@ -72,7 +46,7 @@ class _LineChartState extends State<LineChart> {
     _series = _series.updated(
       widget.values,
       widget.capacity,
-      widget.appendedSince(oldWidget),
+      widget.revision - oldWidget.revision,
     );
   }
 
@@ -83,11 +57,9 @@ class _LineChartState extends State<LineChart> {
         size: Size.infinite,
         painter: _LineChartPainter(
           heights: _series.heights,
-          monotone: widget._monotone,
           capacity: widget.capacity,
           minScale: widget.minScale,
           color: widget.color,
-          baselineRatio: widget.baselineRatio,
         ),
       ),
     );
@@ -119,9 +91,8 @@ class _Series {
 
   final List<double> heights;
 
-  _Series updated(Iterable<double> window, int capacity, int? appended) {
-    if (appended == null ||
-        _length(capacity) != values.length ||
+  _Series updated(Iterable<double> window, int capacity, int appended) {
+    if (_length(capacity) != values.length ||
         appended < 0 ||
         appended > window.length) {
       return _Series.of(window, capacity);
@@ -150,42 +121,26 @@ class _Series {
     }
     return sum / weight;
   }
-
-  /// Catmull-Rom slopes, clamped so no control point and no curve dips below 0.
-  static List<double> slopesOf(List<double> values) {
-    final last = values.length - 1;
-    return [
-      for (var i = 0; i <= last; i++)
-        i == 0 || i == last
-            ? 0.0
-            : ((values[i + 1] - values[i - 1]) / 2).clamp(
-                -3 * values[i],
-                3 * values[i],
-              ),
-    ];
-  }
 }
 
 class _LineChartPainter extends CustomPainter {
   _LineChartPainter({
     required List<double> heights,
-    required this.monotone,
     required this.capacity,
-    required this.minScale,
+    required double minScale,
     required this.color,
-    required this.baselineRatio,
-  }) : heights = monotone ? _normalized(heights, minScale) : heights,
+  }) : heights = _normalized(heights, minScale),
        _stroke = chartStroke(color, _strokeWidth),
        _fill = Paint()..color = color.withValues(alpha: color.a * 0.14);
 
+  static const _strokeWidth = 2.0;
+
+  /// As shares of the tallest.
   final List<double> heights;
-  final bool monotone;
   final int capacity;
   final Color color;
   final Paint _stroke;
   final Paint _fill;
-  final double minScale;
-  final double baselineRatio;
 
   static List<double> _normalized(List<double> heights, double minScale) {
     final top = heights.fold(minScale, math.max);
@@ -194,62 +149,19 @@ class _LineChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final step = _step(size, capacity);
-    final baseline = size.height * baselineRatio;
-    final firstX = _sampleX(size, step, heights.length - 1);
-    if (monotone) {
-      if (size.width <= 0 || size.height <= _strokeWidth) return;
-      final points = [
-        for (var i = 0; i < heights.length; i++)
-          Offset(
-            _sampleX(size, step, heights.length - 1 - i),
-            baseline - heights[i] * (baseline - _strokeWidth),
-          ),
-      ];
-      _drawArea(canvas, size, monotonePath(points), firstX, size.width);
-      return;
-    }
-
-    final slopes = _Series.slopesOf(heights);
-
-    var x = firstX;
-    var y = -heights[0];
-    final curve = Path()..moveTo(x, y);
-    for (var i = 1; i < heights.length; i++) {
-      final nextX = x + step;
-      final nextY = -heights[i];
-      curve.segment(
-        x,
-        step,
-        y - slopes[i - 1] / 3,
-        nextY + slopes[i] / 3,
-        nextX,
-        nextY,
-      );
-      x = nextX;
-      y = nextY;
-    }
-    final top = math.max(minScale, -curve.getBounds().top);
-    final yScale = (baseline - _strokeWidth) / top;
-    final line = curve.transform(
-      (Matrix4.identity()
-            ..translateByDouble(0, baseline, 0, 1)
-            ..scaleByDouble(1, yScale, 1, 1))
-          .storage,
-    );
-    _drawArea(canvas, size, line, firstX, x);
-  }
-
-  void _drawArea(
-    Canvas canvas,
-    Size size,
-    Path line,
-    double left,
-    double right,
-  ) {
+    if (size.width <= 0 || size.height <= _strokeWidth) return;
+    final step = size.width / (capacity - 1);
+    final points = [
+      for (final (i, height) in heights.indexed)
+        Offset(
+          size.width - (heights.length - 1 - i) * step,
+          size.height - height * (size.height - _strokeWidth),
+        ),
+    ];
+    final line = monotonePath(points);
     final area = Path.from(line)
-      ..lineTo(right, size.height)
-      ..lineTo(left, size.height)
+      ..lineTo(size.width, size.height)
+      ..lineTo(points.first.dx, size.height)
       ..close();
     canvas
       ..save()
@@ -260,37 +172,10 @@ class _LineChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LineChartPainter oldDelegate) {
-    if (oldDelegate.monotone != monotone ||
-        oldDelegate.capacity != capacity ||
-        (!monotone && oldDelegate.minScale != minScale) ||
-        oldDelegate.color != color ||
-        oldDelegate.baselineRatio != baselineRatio) {
-      return true;
-    }
-    return monotone
-        ? !listEquals(oldDelegate.heights, heights)
-        : oldDelegate.heights != heights;
-  }
-}
-
-const _strokeWidth = 2.0;
-
-double _step(Size size, int capacity) => size.width / (capacity - 1);
-
-double _sampleX(Size size, double step, int age) => size.width - age * step;
-
-extension on Path {
-  void segment(
-    double x,
-    double dx,
-    double y1,
-    double y2,
-    double endX,
-    double endY,
-  ) {
-    cubicTo(x + dx / 3, y1, endX - dx / 3, y2, endX, endY);
-  }
+  bool shouldRepaint(_LineChartPainter oldDelegate) =>
+      oldDelegate.capacity != capacity ||
+      oldDelegate.color != color ||
+      !listEquals(oldDelegate.heights, heights);
 }
 
 Paint chartStroke(Color color, double width) => Paint()
@@ -299,3 +184,67 @@ Paint chartStroke(Color color, double width) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeJoin = StrokeJoin.round
   ..style = PaintingStyle.stroke;
+
+Path monotonePath(List<Offset> points) {
+  final path = Path();
+  final m = points.length;
+  if (m == 0) return path;
+  path.moveTo(points.first.dx, points.first.dy);
+  if (m == 1) return path;
+  if (m == 2) {
+    path.lineTo(points[1].dx, points[1].dy);
+    return path;
+  }
+
+  final h = List<double>.filled(m - 1, 0);
+  final d = List<double>.filled(m - 1, 0);
+  for (var i = 0; i < m - 1; i++) {
+    final dx = points[i + 1].dx - points[i].dx;
+    h[i] = dx;
+    d[i] = dx.abs() < 1e-6 ? 0 : (points[i + 1].dy - points[i].dy) / dx;
+  }
+
+  final t = List<double>.filled(m, 0);
+  for (var i = 1; i < m - 1; i++) {
+    if (d[i - 1] * d[i] <= 0) {
+      t[i] = 0;
+    } else {
+      final w1 = 2 * h[i] + h[i - 1];
+      final w2 = h[i] + 2 * h[i - 1];
+      // Match the horizontal endpoint tangent as a neighbouring segment collapses.
+      final weight = 2 * math.min(h[i - 1], h[i]) / (h[i - 1] + h[i]);
+      t[i] = weight * (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+    }
+  }
+
+  for (var i = 0; i < m - 1; i++) {
+    if (d[i].abs() < 1e-9 || h[i] <= 1e-6) {
+      t[i] = 0;
+      t[i + 1] = 0;
+    } else {
+      final alpha = t[i] / d[i];
+      final beta = t[i + 1] / d[i];
+      final sumSq = alpha * alpha + beta * beta;
+      if (sumSq > 9) {
+        final tau = 3 / math.sqrt(sumSq);
+        t[i] = tau * alpha * d[i];
+        t[i + 1] = tau * beta * d[i];
+      }
+    }
+  }
+
+  for (var i = 0; i < m - 1; i++) {
+    final dx = h[i];
+    if (dx <= 1e-6) {
+      path.lineTo(points[i + 1].dx, points[i + 1].dy);
+      continue;
+    }
+    final minY = math.min(points[i].dy, points[i + 1].dy);
+    final maxY = math.max(points[i].dy, points[i + 1].dy);
+    final c1y = (points[i].dy + t[i] * dx / 3).clamp(minY, maxY);
+    final c2y = (points[i + 1].dy - t[i + 1] * dx / 3).clamp(minY, maxY);
+    final (from, to) = (points[i], points[i + 1]);
+    path.cubicTo(from.dx + dx / 3, c1y, to.dx - dx / 3, c2y, to.dx, to.dy);
+  }
+  return path;
+}

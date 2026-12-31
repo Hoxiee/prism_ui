@@ -13,18 +13,22 @@ class ListLeadingStyle extends InheritedWidget {
   static ListLeadingStyle? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ListLeadingStyle>();
 
-  Widget? apply(Widget? leading, {BuildContext? itemContext}) {
+  static Widget? apply(
+    BuildContext context,
+    Widget? leading, {
+    required bool useItemIcon,
+  }) {
+    final toneOf = maybeOf(context)?.toneOf;
     if (leading case GlyphIcon(
       :final glyph,
       color: null,
       fill: null,
       size: null,
     )) {
-      final toneOf = this.toneOf;
       if (toneOf != null) return GlyphBadge(glyph: glyph, tone: toneOf(glyph));
-      if (itemContext != null &&
+      if (useItemIcon &&
           leading.runtimeType == GlyphIcon &&
-          IconTheme.of(itemContext).fill == 0) {
+          IconTheme.of(context).fill == 0) {
         return _ItemLineIcon(glyph, key: leading.key);
       }
     }

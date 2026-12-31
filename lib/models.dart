@@ -28,4 +28,14 @@ class IconButtonData {
 
   /// Non-null makes the button open these items as a menu.
   final List<PopupMenuItem> Function()? menuItems;
+
+  IconButtonData copyWith({bool? isLoading}) => IconButtonData(
+    glyph: glyph,
+    onPressed: onPressed,
+    tooltip: tooltip,
+    isLoading: isLoading ?? this.isLoading,
+    isSelected: isSelected,
+    selectedGlyph: selectedGlyph,
+    menuItems: menuItems,
+  );
 }

@@ -2400,9 +2400,7 @@ class _PopupMenuState extends State<PopupMenu>
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: pressed
-              ? (Theme.brightnessOf(context) == Brightness.dark
-                    ? const Color(0x40CCCCCC)
-                    : const Color(0x66BCBCBC))
+              ? PressRegion.pressedColorOf(Theme.brightnessOf(context))
               : null,
           shape: AppShape.all(_itemRadius),
         ),

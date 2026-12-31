@@ -50,6 +50,11 @@ class PressRegion extends StatefulWidget {
   /// [hoverOverlay] with a press too, which [Brightness] decides the look of.
   static const pressOverlay = _StateOverlay(hovered: true, pressed: true);
 
+  static Color pressedColorOf(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0x40CCCCCC)
+      : const Color(0x66BCBCBC);
+
   @override
   State<PressRegion> createState() => _PressRegionState();
 }
@@ -68,7 +73,7 @@ class _StateOverlay implements WidgetStateProperty<Color?> {
   Color? resolveFor(Set<WidgetState> states, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     if (pressed && states.contains(WidgetState.pressed)) {
-      return dark ? const Color(0x40CCCCCC) : const Color(0x66BCBCBC);
+      return PressRegion.pressedColorOf(brightness);
     }
     if (states.contains(WidgetState.focused)) {
       return dark ? const Color(0x1FFFFFFF) : const Color(0x1F000000);

@@ -88,12 +88,10 @@ class ListRow extends StatelessWidget {
     final sideStyle = AppTextStyle.caption2
         .of(context, emphasized: true)
         .copyWith(color: colorScheme.onSurfaceVariant);
-    final style =
-        ListLeadingStyle.maybeOf(context) ??
-        const ListLeadingStyle(child: SizedBox.shrink());
-    final leading = style.apply(
+    final leading = ListLeadingStyle.apply(
+      context,
       this.leading,
-      itemContext: useItemIcon ? context : null,
+      useItemIcon: useItemIcon,
     );
     final leadingFit = listLeadingFitOf(leading, context);
     final subtitle = this.subtitle;
