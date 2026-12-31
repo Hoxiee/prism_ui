@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/shapes/shapes.dart' as shapes;
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/deferred_push.dart';
 import 'package:prism_ui/fade_box.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/inherited.dart';
@@ -39,11 +39,104 @@ class _SearchIllustration implements Illustration {
   bool get isError => false;
 }
 
-/// How long a shown loading state stays, so a quick load never flashes it.
-const minimumLoadingDuration = Duration(milliseconds: 400);
+enum FirstLoadPhase { waiting, loading, loaded }
 
-/// Shows a first load at once; on a pushed page the content follows once the
-/// load has shown for [minimumLoadingDuration] and the route has settled.
+/// Follows a first load. A pushed page holds its push for it ([ArrivalHold])
+/// and moves in with what is loaded within [arrivalHoldLimit]. Past that it
+/// shows the loading state, and the content only once the route has settled.
+class FirstLoadBuilder extends StatefulWidget {
+  final bool isLoading;
+  final Widget Function(BuildContext context, FirstLoadPhase phase) builder;
+
+  const FirstLoadBuilder({
+    super.key,
+    required this.isLoading,
+    required this.builder,
+  });
+
+  @override
+  State<FirstLoadBuilder> createState() => _FirstLoadBuilderState();
+}
+
+class _FirstLoadBuilderState extends State<FirstLoadBuilder> {
+  late var _phase = widget.isLoading
+      ? FirstLoadPhase.waiting
+      : FirstLoadPhase.loaded;
+  var _started = false;
+  Timer? _limit;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) {
+      return;
+    }
+    _started = true;
+    if (_phase == FirstLoadPhase.loaded) {
+      return;
+    }
+    if (!isRouteArriving(context) &&
+        routesCarrying(context).every((route) => route.isFirst)) {
+      _phase = FirstLoadPhase.loading;
+      return;
+    }
+    // The push counts its hold from the end of this frame too.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _phase == FirstLoadPhase.waiting) {
+        _limit = Timer(
+          arrivalHoldLimit,
+          () => setState(() => _phase = FirstLoadPhase.loading),
+        );
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(FirstLoadBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_canReveal) {
+      return;
+    }
+    if (_phase == FirstLoadPhase.loading && _isMoving) {
+      unawaited(_revealOnceSettled());
+      return;
+    }
+    _limit?.cancel();
+    _phase = FirstLoadPhase.loaded;
+  }
+
+  bool get _canReveal =>
+      !widget.isLoading &&
+      _phase != FirstLoadPhase.loaded &&
+      !_isLeaving(routesCarrying(context));
+
+  bool get _isMoving =>
+      !context.disableAnimations &&
+      !(PageSwitchScope.of(context)?.value ?? false) &&
+      isRouteMoving(context);
+
+  Future<void> _revealOnceSettled() async {
+    await whenRouteSettled(context);
+    if (mounted && _canReveal) {
+      setState(() => _phase = FirstLoadPhase.loaded);
+    }
+  }
+
+  @override
+  void dispose() {
+    _limit?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ArrivalHold(
+    ready: _phase == FirstLoadPhase.loaded,
+    child: widget.builder(context, _phase),
+  );
+}
+
+/// Shows a first load as [FirstLoadBuilder] has it, then its content or what
+/// stands in for none.
 class NullStatusSwitcher extends StatefulWidget {
   final bool isLoading;
   final bool isEmpty;
@@ -69,80 +162,33 @@ class NullStatusSwitcher extends StatefulWidget {
 class _NullStatusSwitcherState extends State<NullStatusSwitcher> {
   static const _exitDuration = Duration(milliseconds: 150);
 
-  late var _revealed = !widget.isLoading;
   // A caller may drop its status once loaded; the one shown leaves as it came.
   late var _loadingStatus = widget.loadingStatus;
-  Completer<void>? _shownLongEnough;
-  Timer? _floor;
-  var _revealing = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_revealed && _shownLongEnough == null && _arrivesOnRoute()) {
-      final shown = _shownLongEnough = Completer<void>();
-      _floor = Timer(minimumLoadingDuration, shown.complete);
-    }
-  }
-
-  bool _arrivesOnRoute() =>
-      isRouteArriving(context) ||
-      routesCarrying(context).any((route) => !route.isFirst);
 
   @override
   void didUpdateWidget(covariant NullStatusSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
     _loadingStatus = widget.loadingStatus ?? _loadingStatus;
-    if (widget.isLoading || _revealed) {
-      return;
-    }
-    if (_shownLongEnough == null) {
-      _revealed = true;
-    } else {
-      unawaited(_reveal());
-    }
-  }
-
-  Future<void> _reveal() async {
-    if (_revealing) {
-      return;
-    }
-    _revealing = true;
-    await _shownLongEnough!.future;
-    if (!mounted) {
-      return;
-    }
-    if (isRouteArriving(context) || isRouteMoving(context)) {
-      await whenRouteSettled(context);
-      // The bar items start fading in on the frame after the route settles.
-      await SchedulerBinding.instance.endOfFrame;
-      if (!mounted) {
-        return;
-      }
-    }
-    await whenNothingAnimates(besides: _loadingStatus == null ? 1 : 0);
-    if (mounted && !_isLeaving(routesCarrying(context))) {
-      setState(() => _revealed = true);
-    }
   }
 
   @override
-  void dispose() {
-    _floor?.cancel();
-    super.dispose();
-  }
+  Widget build(BuildContext context) =>
+      FirstLoadBuilder(isLoading: widget.isLoading, builder: _buildPhase);
 
-  @override
-  Widget build(BuildContext context) {
-    final slot = switch ((widget.isEmpty, widget.isSearching)) {
-      _ when !_revealed => _NullStatusSlot.loading,
-      (true, true) => _NullStatusSlot.noResults,
-      (true, false) => _NullStatusSlot.empty,
-      (false, _) => _NullStatusSlot.content,
+  Widget _buildPhase(BuildContext context, FirstLoadPhase phase) {
+    final slot = switch ((phase, widget.isEmpty, widget.isSearching)) {
+      (FirstLoadPhase.waiting, _, _) => _NullStatusSlot.waiting,
+      (FirstLoadPhase.loading, _, _) => _NullStatusSlot.loading,
+      (_, true, true) => _NullStatusSlot.noResults,
+      (_, true, false) => _NullStatusSlot.empty,
+      (_, false, _) => _NullStatusSlot.content,
     };
+    final isHeld = isRouteHeld(context);
     return AnimatedSwitcher(
-      duration: context.motionDuration(commonDuration),
-      reverseDuration: context.motionDuration(_exitDuration),
+      duration: isHeld ? Duration.zero : context.motionDuration(commonDuration),
+      reverseDuration: isHeld
+          ? Duration.zero
+          : context.motionDuration(_exitDuration),
       switchInCurve: Easing.emphasizedDecelerate,
       switchOutCurve: Curves.easeIn,
       layoutBuilder: (currentChild, previousChildren) => Align(
@@ -176,6 +222,7 @@ class _NullStatusSwitcherState extends State<NullStatusSwitcher> {
       child: KeyedSubtree(
         key: ValueKey(slot),
         child: switch (slot) {
+          _NullStatusSlot.waiting => const SizedBox.shrink(),
           _NullStatusSlot.loading =>
             _loadingStatus ?? const Center(child: ActivityIndicator.page()),
           _NullStatusSlot.noResults => NullStatus(
@@ -228,7 +275,7 @@ class _SurfaceVeil extends StatelessWidget {
   }
 }
 
-enum _NullStatusSlot { loading, empty, noResults, content }
+enum _NullStatusSlot { waiting, loading, empty, noResults, content }
 
 class NullStatus extends StatefulWidget {
   final String? label;

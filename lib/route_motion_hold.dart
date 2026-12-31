@@ -99,6 +99,13 @@ bool isRouteMoving(BuildContext context) => _RouteMotion(context).isMoving;
 
 bool isRouteArriving(BuildContext context) => _RouteMotion(context).isArriving;
 
+/// Whether [ArrivalHold] still keeps the route bringing this page in from
+/// moving.
+bool isRouteHeld(BuildContext context) {
+  final motion = _RouteMotion(context);
+  return motion.isArriving && !motion.isUnderway;
+}
+
 Future<void> whenRouteSettled(BuildContext context) =>
     _RouteMotion(context).whenSettled();
 
@@ -332,12 +339,11 @@ class _NextFrameState extends State<NextFrame> {
 
 const _stillnessLimit = Duration(milliseconds: 500);
 
-/// Gives up after [_stillnessLimit], as a ticker may never stop; [besides]
-/// counts the tickers the caller runs itself, such as its spinner's.
-Future<void> whenNothingAnimates({int besides = 0}) async {
+/// Gives up after [_stillnessLimit], as a ticker may never stop.
+Future<void> whenNothingAnimates() async {
   final scheduler = SchedulerBinding.instance;
   final waited = Stopwatch()..start();
-  while (scheduler.transientCallbackCount > besides &&
+  while (scheduler.transientCallbackCount > 0 &&
       waited.elapsed < _stillnessLimit) {
     await scheduler.endOfFrame;
   }
