@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/list_text.dart';
 import 'package:prism_ui/metrics.dart';
@@ -71,29 +73,23 @@ class Measure {
   double textHeight(AppTextStyle style) => _textHeights[style] ??=
       computeTextSize(Text('X', style: style.of(context))).height;
 
-  double listTitleHeight([ListTextScale scale = ListTextScale.regular]) =>
-      textHeight(scale.title);
-
-  double listSubtitleHeight([ListTextScale scale = ListTextScale.regular]) =>
-      textHeight(scale.subtitle);
-
   double get cardHeaderHeight => textHeight(AppTextStyle.headline);
-
-  double listRowHeight([ListTextScale scale = ListTextScale.regular]) =>
-      listRowExtent(titleHeight: listTitleHeight(scale));
-
-  double listTwoLineRowHeight([ListTextScale scale = ListTextScale.regular]) =>
-      listRowExtent(
-        titleHeight: listTitleHeight(scale),
-        subtitleHeight: listSubtitleHeight(scale),
-      );
 }
 
-extension ListRowHeightContext on BuildContext {
-  /// The least a row stands, so one that drops its padding still stands as
-  /// tall as a padded line of its title.
-  double get listRowHeight =>
-      MeasureScope.of(this).listRowHeight(ListTextScope.of(this));
+/// About how tall a row of two lines stands, for a list's
+/// `estimatedItemExtent`; the row itself stands by its content.
+double estimatedListRowExtentOf(
+  BuildContext context, {
+  double verticalPadding = listTwoLineRowVerticalPadding,
+  double leadingHeight = 0,
+}) {
+  final measure = MeasureScope.of(context);
+  final text = ListTextScope.of(context);
+  return math.max(
+        leadingHeight,
+        measure.textHeight(text.title) + measure.textHeight(text.subtitle),
+      ) +
+      2 * verticalPadding;
 }
 
 class MeasureScope extends InheritedWidget {

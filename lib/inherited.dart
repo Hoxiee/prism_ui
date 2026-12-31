@@ -133,14 +133,39 @@ class ItemPositionProvider extends InheritedWidget {
       position != oldWidget.position;
 }
 
+/// Rounds the ends of a row in a run part of the way, from 0 for a corner
+/// between two rows to 1 for the corner of a run's end.
+class ItemCornersProvider extends InheritedWidget {
+  final double top;
+  final double bottom;
+
+  const ItemCornersProvider({
+    super.key,
+    required this.top,
+    required this.bottom,
+    required super.child,
+  });
+
+  bool get partway => top % 1 != 0 || bottom % 1 != 0;
+
+  static ItemCornersProvider? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ItemCornersProvider>();
+
+  @override
+  bool updateShouldNotify(ItemCornersProvider oldWidget) =>
+      top != oldWidget.top || bottom != oldWidget.bottom;
+}
+
 class ProxyDecoratorProvider extends InheritedWidget {
   final bool isProxyDecorator;
   final double lift;
+  final bool dropping;
 
   const ProxyDecoratorProvider({
     super.key,
     required this.isProxyDecorator,
     required this.lift,
+    this.dropping = false,
     required super.child,
   });
 
@@ -150,7 +175,9 @@ class ProxyDecoratorProvider extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ProxyDecoratorProvider oldWidget) =>
-      isProxyDecorator != oldWidget.isProxyDecorator || lift != oldWidget.lift;
+      isProxyDecorator != oldWidget.isProxyDecorator ||
+      lift != oldWidget.lift ||
+      dropping != oldWidget.dropping;
 }
 
 class SheetProvider<T> extends InheritedWidget {

@@ -18,6 +18,7 @@ Widget commonProxyDecorator(
       return ProxyDecoratorProvider(
         isProxyDecorator: true,
         lift: animValue,
+        dropping: animation.status == AnimationStatus.reverse,
         child: Surface.transparent(
           child: Transform.scale(scale: scale, child: child),
         ),

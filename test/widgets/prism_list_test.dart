@@ -434,6 +434,38 @@ void main() {
     expect(tester.getTopLeft(find.text('row 5000')).dy, 0);
   });
 
+  testWidgets(
+    'a prototype row sets the height of every row, at any text size',
+    (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MediaQuery(
+            key: ValueKey(scale),
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: PrismListView(
+                controller: controller,
+                itemCount: 5000,
+                prototypeItem: const Text('row'),
+                itemBuilder: (_, index) => Text('row $index'),
+              ),
+            ),
+          ),
+        );
+
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pump();
+
+        final last = tester.getRect(find.text('row 4999'));
+        expect(last.bottom, 600);
+        expect(controller.position.maxScrollExtent, 5000 * last.height - 600);
+      }
+    },
+  );
+
   testWidgets('the reorderable view lays its header and footer around the '
       'rows and reports a move', (tester) async {
     final moves = <(int, int)>[];

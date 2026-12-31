@@ -110,6 +110,7 @@ class Card extends StatelessWidget {
     this.padding,
     this.enterAnimated = false,
     this.shape,
+    this.stateShapes,
     this.isError = false,
     this.enterActionsOnRight = false,
     this.statesController,
@@ -137,6 +138,7 @@ class Card extends StatelessWidget {
   final EdgeInsets? padding;
   final double? radius;
   final OutlinedBorder? shape;
+  final StateShapes? stateShapes;
   final WidgetStatesController? statesController;
 
   static const minimumSize = Size(64, 40);
@@ -183,6 +185,7 @@ class Card extends StatelessWidget {
         _ => fill ?? level.colorOf(colorScheme),
       },
       shape: shape ?? AppShape.all(radius ?? AppCorner.md),
+      stateShapes: stateShapes,
       inkColor: _filled ? content.text : null,
       ringColor: isError ? colorScheme.error : null,
       padding: padding ?? EdgeInsets.zero,

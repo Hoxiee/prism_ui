@@ -3,12 +3,21 @@ part of 'list.dart';
 bool _isEnd(ItemPosition? position) =>
     position == ItemPosition.end || position == ItemPosition.startAndEnd;
 
-BorderRadius listItemRadiusOf(ItemPosition? position) {
+BorderRadius listItemRadiusOf(
+  ItemPosition? position, {
+  bool segmented = false,
+  ItemCornersProvider? corners,
+}) {
   final isStart =
       position == ItemPosition.start || position == ItemPosition.startAndEnd;
+  final between = segmented && position != null
+      ? _segmentCorner
+      : AppCorner.none;
+  double cornerAt(double end) =>
+      between + (AppCorner.listGroup - between) * end;
   return AppRadius.vertical(
-    top: isStart ? AppCorner.listGroup : AppCorner.none,
-    bottom: _isEnd(position) ? AppCorner.listGroup : AppCorner.none,
+    top: cornerAt(corners?.top ?? (isStart ? 1 : 0)),
+    bottom: cornerAt(corners?.bottom ?? (_isEnd(position) ? 1 : 0)),
   );
 }
 
@@ -35,7 +44,6 @@ class DecorationListItem extends StatefulWidget {
 
   /// Never under the card's tap target, which would space the row apart from
   /// the rows it groups with.
-  final double? minHeight;
   final bool invalid;
 
   /// Off for rows something else runs through, such as a rail, which a line
@@ -55,7 +63,6 @@ class DecorationListItem extends StatefulWidget {
     this.horizontalTitleGap,
     this.minVerticalPadding,
     this.alignment = ListRowAlignment.center,
-    this.minHeight,
     this.invalid = false,
     this.separated = true,
   });
@@ -81,25 +88,41 @@ class _DecorationListItemState extends State<DecorationListItem> {
     final sorting = sortable?.sorting ?? false;
     final position = ItemPositionProvider.of(context)?.position;
     final isEnd = _isEnd(position);
+    // A row outside a run has no neighbour to stand apart from.
+    final segmented = position != null && SegmentedListScope.of(context);
+    final dragged = segmented && proxyDecorator;
+    final corners = ItemCornersProvider.of(context);
+    var radius = listItemRadiusOf(
+      position,
+      segmented: segmented,
+      corners: corners,
+    );
+    if (dragged) {
+      // A held row is picked up full, so only the drop eases back to rest.
+      final full = AppRadius.all(AppCorner.listGroup);
+      radius = proxy!.dropping
+          ? BorderRadius.lerp(radius, full, proxy.lift)!
+          : full;
+    }
     final insets = context.listInsets;
-    final minHeight = math.max(
-      widget.minHeight ?? context.listRowHeight,
-      Card.tapTargetOf(context).height,
-    );
-    final unscaledRowHeight = listRowExtent(
-      titleHeight: ListTextScope.of(context).title.leading,
-    );
-    final shortRow =
-        widget.minHeight != null &&
-        widget.subtitle == null &&
-        minHeight < unscaledRowHeight;
     final row = _ListRowSeparator(
-      separated: widget.separated && !proxyDecorator && !isEnd,
+      separated: widget.separated && !segmented && !proxyDecorator && !isEnd,
       emphasized: widget.invalid,
       states: _states,
       endIndent: insets.leading,
       child: Card(
-        shape: AppShape.of(listItemRadiusOf(position)),
+        shape: AppShape.of(radius),
+        stateShapes: segmented && !dragged && !(corners?.partway ?? false)
+            ? _segmentStateShapes()
+            : null,
+        fill: dragged
+            ? Color.alphaBlend(
+                context.colorScheme.onSurface.withValues(
+                  alpha: _draggedSegmentLayer * proxy!.lift,
+                ),
+                context.raisedSurfaceLevel.colorOf(context.colorScheme),
+              )
+            : null,
         isError: widget.invalid,
         isSelected: widget.isSelected,
         padding: EdgeInsets.zero,
@@ -121,16 +144,7 @@ class _DecorationListItemState extends State<DecorationListItem> {
                 ),
             title: _ListRowSeparatorStart(child: widget.title),
             subtitle: widget.subtitle,
-            minVerticalPadding:
-                widget.minVerticalPadding ??
-                (shortRow
-                    ? math.max(
-                        0.0,
-                        listRowVerticalPadding -
-                            (unscaledRowHeight - minHeight) / 2,
-                      )
-                    : null),
-            minHeight: minHeight,
+            minVerticalPadding: widget.minVerticalPadding,
             alignment: widget.alignment,
             horizontalTitleGap: widget.horizontalTitleGap,
             trailing: sortable == null
@@ -140,15 +154,21 @@ class _DecorationListItemState extends State<DecorationListItem> {
         ),
       ),
     );
-    if (!proxyDecorator) {
-      return row;
-    }
     // A change of the card's shape eases in over the button's own animation
     // duration, which would trail the lift; the clip follows it frame by frame.
-    return ClipRSuperellipse(
-      borderRadius: AppRadius.all(AppCorner.listGroup * proxy!.lift),
-      child: row,
-    );
+    final lifted = !proxyDecorator
+        ? row
+        : ClipRSuperellipse(
+            borderRadius: AppRadius.all(AppCorner.listGroup * proxy!.lift),
+            child: row,
+          );
+    return position == null
+        ? lifted
+        : _SegmentGap(
+            gap: segmented ? _listSegmentGap : 0,
+            last: isEnd,
+            child: lifted,
+          );
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/card_surface.dart';
 import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -280,7 +281,6 @@ class _SortHandleState extends State<SortHandle> {
 
 const _enterDuration = Duration(milliseconds: 650);
 const _exitDuration = Duration(milliseconds: 420);
-const _handleTravel = 1.0;
 
 final _handleSpring = SpringCurve(
   SpringDescription.withDurationAndBounce(
@@ -290,8 +290,43 @@ final _handleSpring = SpringCurve(
   seconds: 0.65,
 );
 
-/// The handle springs in from the row's trailing edge, where the card clips
-/// it, while the trailing it replaces shrinks away and the title gives up the
+typedef _SlotPose = ({double width, double handle, double trailing});
+
+const _SlotPose _restPose = (width: 0, handle: 0, trailing: 1);
+const _SlotPose _sortingPose = (width: 1, handle: 1, trailing: 0);
+
+/// Runs from [from], so a toggle midway carries on from what is shown.
+class _SlotMotion extends Animatable<_SlotPose> {
+  const _SlotMotion(this.from, {required this.sorting});
+
+  static const _enterWidth = Interval(0, 0.5, curve: Curves.easeOutCubic);
+  static const _enterTrailing = Interval(0, 0.2, curve: Curves.easeIn);
+  static const _exitWidth = Interval(0.2, 0.8, curve: Curves.easeInOutCubic);
+  static const _exitHandle = FlippedCurve(
+    Interval(0.55, 1, curve: Curves.easeOut),
+  );
+  static const _exitTrailing = Interval(0.4, 1, curve: Curves.easeOutBack);
+
+  final _SlotPose from;
+  final bool sorting;
+
+  @override
+  _SlotPose transform(double t) {
+    final to = sorting ? _sortingPose : _restPose;
+    final width = sorting ? _enterWidth : _exitWidth;
+    final handle = sorting ? _handleSpring : _exitHandle;
+    final trailing = sorting ? _enterTrailing : _exitTrailing;
+    return (
+      width: lerpDouble(from.width, to.width, width.transform(t))!,
+      handle: lerpDouble(from.handle, to.handle, handle.transform(t))!,
+      trailing: lerpDouble(from.trailing, to.trailing, trailing.transform(t))!,
+    );
+  }
+}
+
+/// The handle springs in from past the card's trailing edge, clipped there only
+/// while it crosses, since a card clipping its rows would on every scroll frame.
+/// Meanwhile the trailing it replaces shrinks away and the title gives up the
 /// width; leaving, the handle slides back out before the trailing pops back.
 /// Only a change of width relayouts the row: the motion itself is painted,
 /// since a rebuild here would relayout the row from its [LayoutBuilder] and a
@@ -310,8 +345,12 @@ class _SortableTrailingState extends State<SortableTrailing>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    value: widget.item.sorting ? 1 : 0,
+    value: 1,
   )..addStatusListener(_handleStatus);
+  late var _pose = _poseFrom(_restPose);
+
+  Animation<_SlotPose> _poseFrom(_SlotPose from) =>
+      _controller.drive(_SlotMotion(from, sorting: widget.item.sorting));
 
   @override
   void didUpdateWidget(SortableTrailing oldWidget) {
@@ -319,13 +358,12 @@ class _SortableTrailingState extends State<SortableTrailing>
     if (oldWidget.item.sorting == widget.item.sorting) {
       return;
     }
-    final sorting = widget.item.sorting;
-    _controller.animateTo(
-      sorting ? 1 : 0,
-      duration: context.motionDuration(
-        sorting ? _enterDuration : _exitDuration,
-      ),
-    );
+    _pose = _poseFrom(_pose.value);
+    _controller
+      ..duration = context.motionDuration(
+        widget.item.sorting ? _enterDuration : _exitDuration,
+      )
+      ..forward(from: 0);
   }
 
   @override
@@ -335,7 +373,7 @@ class _SortableTrailingState extends State<SortableTrailing>
   }
 
   void _handleStatus(AnimationStatus status) {
-    if (!status.isAnimating) {
+    if (status.isCompleted) {
       setState(() {});
     }
   }
@@ -345,7 +383,7 @@ class _SortableTrailingState extends State<SortableTrailing>
     final sorting = widget.item.sorting;
     return RepaintBoundary(
       child: _SortableSlot(
-        animation: _controller,
+        pose: _pose,
         sorting: sorting,
         children: [
           ExcludeSemantics(
@@ -365,18 +403,18 @@ class _SortableTrailingState extends State<SortableTrailing>
 
 class _SortableSlot extends MultiChildRenderObjectWidget {
   const _SortableSlot({
-    required this.animation,
+    required this.pose,
     required this.sorting,
     super.children,
   });
 
-  final Animation<double> animation;
+  final Animation<_SlotPose> pose;
   final bool sorting;
 
   @override
   _RenderSortableSlot createRenderObject(BuildContext context) =>
       _RenderSortableSlot(
-        animation: animation,
+        pose: pose,
         sorting: sorting,
         textDirection: Directionality.of(context),
       );
@@ -387,7 +425,7 @@ class _SortableSlot extends MultiChildRenderObjectWidget {
     _RenderSortableSlot renderObject,
   ) {
     renderObject
-      ..animation = animation
+      ..pose = pose
       ..sorting = sorting
       ..textDirection = Directionality.of(context);
   }
@@ -400,29 +438,30 @@ class _RenderSortableSlot extends RenderBox
         ContainerRenderObjectMixin<RenderBox, _SlotParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _SlotParentData> {
   _RenderSortableSlot({
-    required Animation<double> animation,
+    required Animation<_SlotPose> pose,
     required bool sorting,
     required TextDirection textDirection,
-  }) : _animation = animation,
+  }) : _pose = pose,
        _sorting = sorting,
        _textDirection = textDirection;
 
-  Animation<double> _animation;
+  Animation<_SlotPose> _pose;
   bool _sorting;
   TextDirection _textDirection;
   double? _laidOutWidthProgress;
   final _trailingLayer = LayerHandle<TransformLayer>();
   final _handleLayer = LayerHandle<TransformLayer>();
+  final _handleClip = LayerHandle<ClipRectLayer>();
 
-  set animation(Animation<double> value) {
-    if (identical(value, _animation)) {
+  set pose(Animation<_SlotPose> value) {
+    if (identical(value, _pose)) {
       return;
     }
     if (attached) {
-      _animation.removeListener(_handleTick);
+      _pose.removeListener(_handleTick);
       value.addListener(_handleTick);
     }
-    _animation = value;
+    _pose = value;
     markNeedsLayout();
   }
 
@@ -446,40 +485,25 @@ class _RenderSortableSlot extends RenderBox
 
   RenderBox? get _handle => childAfter(firstChild!);
 
-  double get _widthProgress {
-    final value = _animation.value;
-    return _sorting
-        ? const Interval(0, 0.5, curve: Curves.easeOutCubic).transform(value)
-        : 1 -
-              const Interval(
-                0.2,
-                0.8,
-                curve: Curves.easeInOutCubic,
-              ).transform(1 - value);
-  }
-
-  double get _handleProgress {
-    final value = _animation.value;
-    return _sorting
-        ? _handleSpring.transform(value)
-        : const Interval(0.55, 1, curve: Curves.easeOut).transform(value);
-  }
-
-  double get _trailingScale {
-    final value = _animation.value;
-    return _sorting
-        ? 1 - const Interval(0, 0.2, curve: Curves.easeIn).transform(value)
-        : const Interval(
-            0.4,
-            1,
-            curve: Curves.easeOutBack,
-          ).transform(1 - value);
+  /// To the card's edge, past the row's padding or the window's safe area.
+  double get _edgeGap {
+    var card = parent;
+    while (card != null && card is! RenderCardSurface) {
+      card = card.parent;
+    }
+    if (card is! RenderCardSurface) {
+      return 0;
+    }
+    final left = localToGlobal(Offset.zero, ancestor: card).dx;
+    return _textDirection == TextDirection.rtl
+        ? left
+        : card.size.width - left - size.width;
   }
 
   void _handleTick() {
     final resizing =
         _laidOutWidthProgress != null &&
-        _laidOutWidthProgress != _widthProgress;
+        _laidOutWidthProgress != _pose.value.width;
     if (resizing) {
       markNeedsLayout();
     } else {
@@ -497,12 +521,12 @@ class _RenderSortableSlot extends RenderBox
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _animation.addListener(_handleTick);
+    _pose.addListener(_handleTick);
   }
 
   @override
   void detach() {
-    _animation.removeListener(_handleTick);
+    _pose.removeListener(_handleTick);
     super.detach();
   }
 
@@ -510,11 +534,13 @@ class _RenderSortableSlot extends RenderBox
   void dispose() {
     _trailingLayer.layer = null;
     _handleLayer.layer = null;
+    _handleClip.layer = null;
     super.dispose();
   }
 
-  double _lerpWidth(double trailing, double? handle) =>
-      handle == null ? trailing : lerpDouble(trailing, handle, _widthProgress)!;
+  double _lerpWidth(double trailing, double? handle) => handle == null
+      ? trailing
+      : lerpDouble(trailing, handle, _pose.value.width)!;
 
   @override
   double computeMinIntrinsicWidth(double height) => _lerpWidth(
@@ -559,7 +585,7 @@ class _RenderSortableSlot extends RenderBox
     final trailing = _trailing..layout(loose, parentUsesSize: true);
     final handle = _handle?..layout(loose, parentUsesSize: true);
     final resizes = handle != null && handle.size.width != trailing.size.width;
-    _laidOutWidthProgress = resizes ? _widthProgress : null;
+    _laidOutWidthProgress = resizes ? _pose.value.width : null;
     size = constraints.constrain(
       Size(
         _lerpWidth(trailing.size.width, handle?.size.width),
@@ -577,18 +603,15 @@ class _RenderSortableSlot extends RenderBox
   Matrix4 _transformOf(RenderBox child) {
     final offset = (child.parentData! as _SlotParentData).offset;
     if (child != _trailing) {
-      final direction = _textDirection == TextDirection.rtl ? -1 : 1;
+      final hidden = 1 - _pose.value.handle;
+      final shift = hidden == 0 ? 0 : hidden * (child.size.width + _edgeGap);
       return Matrix4.translationValues(
-        offset.dx +
-            direction *
-                _handleTravel *
-                (1 - _handleProgress) *
-                child.size.width,
+        offset.dx + (_textDirection == TextDirection.rtl ? -shift : shift),
         offset.dy,
         0,
       );
     }
-    final scale = _trailingScale;
+    final scale = _pose.value.trailing;
     return Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(
       offset.dx + child.size.width / 2 * (1 - scale),
       offset.dy + child.size.height / 2 * (1 - scale),
@@ -609,15 +632,48 @@ class _RenderSortableSlot extends RenderBox
     oldLayer: oldLayer,
   );
 
+  void _paintHandle(PaintingContext context, Offset offset, RenderBox handle) {
+    final hidden = 1 - _pose.value.handle;
+    final gap = hidden > 0 ? _edgeGap : 0.0;
+    void paint(PaintingContext context, Offset offset) {
+      _handleLayer.layer = _paintChild(
+        context,
+        offset,
+        handle,
+        _handleLayer.layer,
+      );
+    }
+
+    if (hidden * (handle.size.width + gap) <= gap) {
+      _handleClip.layer = null;
+      paint(context, offset);
+      return;
+    }
+    final place = (handle.parentData! as _SlotParentData).offset & handle.size;
+    _handleClip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      EdgeInsetsDirectional.only(
+        end: gap,
+      ).resolve(_textDirection).inflateRect(place),
+      paint,
+      oldLayer: _handleClip.layer,
+    );
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
-    _trailingLayer.layer = _trailingScale <= 0
+    final (width: _, handle: shown, :trailing) = _pose.value;
+    _trailingLayer.layer = trailing <= 0
         ? null
         : _paintChild(context, offset, _trailing, _trailingLayer.layer);
     final handle = _handle;
-    _handleLayer.layer = handle == null
-        ? null
-        : _paintChild(context, offset, handle, _handleLayer.layer);
+    if (handle == null || shown <= 0) {
+      _handleLayer.layer = null;
+      _handleClip.layer = null;
+      return;
+    }
+    _paintHandle(context, offset, handle);
   }
 
   bool _hitTestChild(
@@ -637,7 +693,7 @@ class _RenderSortableSlot extends RenderBox
       return true;
     }
     return !_sorting &&
-        _trailingScale > 0 &&
+        _pose.value.trailing > 0 &&
         _hitTestChild(result, position, _trailing);
   }
 

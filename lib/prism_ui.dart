@@ -58,6 +58,7 @@ export 'null_status.dart';
 export 'open_container.dart';
 export 'page_transition.dart';
 export 'paged_sheet.dart';
+export 'pinned_header.dart';
 export 'pop_scope.dart';
 export 'popup.dart';
 export 'press_region.dart';
