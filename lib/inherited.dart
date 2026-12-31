@@ -26,6 +26,22 @@ class PageActivityScope extends InheritedWidget {
   }
 }
 
+/// Whether what lies below offers to paste, which a host that keeps the
+/// clipboard from the app cannot do.
+class PasteScope extends InheritedWidget {
+  final bool canPaste;
+
+  const PasteScope({super.key, required this.canPaste, required super.child});
+
+  static bool canPasteOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PasteScope>()?.canPaste ??
+      true;
+
+  @override
+  bool updateShouldNotify(PasteScope oldWidget) =>
+      canPaste != oldWidget.canPaste;
+}
+
 /// Hands pages that switch in place of one another, as tabs do, the state of
 /// that switch.
 class PageSwitchScope extends InheritedWidget {

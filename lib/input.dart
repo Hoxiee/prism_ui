@@ -94,6 +94,9 @@ class InputDialog extends StatefulWidget {
   final String value;
   final String? suffixText;
   final String? labelText;
+
+  /// Shown whole between the title and the field.
+  final String? description;
   final String? resetValue;
   final String? hintText;
   final FormFieldValidator<String>? validator;
@@ -117,6 +120,7 @@ class InputDialog extends StatefulWidget {
     this.validator,
     this.obscureText,
     this.labelText,
+    this.description,
     this.maxLength,
     this.inputFormatters,
     this.keyboardType,
@@ -208,6 +212,11 @@ class _InputDialogState extends State<InputDialog> {
         child: Wrap(
           runSpacing: 16,
           children: [
+            if (widget.description case final description?)
+              Padding(
+                padding: AlertDialog.fieldTextPadding,
+                child: Text(description),
+              ),
             if (widget.obscureText == true)
               SecretTextFormField(
                 autofocus: widget.selectAll,

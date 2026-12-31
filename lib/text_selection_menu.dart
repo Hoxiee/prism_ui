@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:prism_ui/edit_menu.dart';
 import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/l10n.dart';
 import 'package:prism_ui/popup.dart';
 import 'package:prism_ui/surface.dart';
@@ -81,12 +82,15 @@ class TextSelectionMenu extends StatefulWidget {
         !(field.readOnly && field.obscureText) &&
         value.text.isNotEmpty &&
         !(selection.start == 0 && selection.end == value.text.length);
+    final canPaste = PasteScope.canPasteOf(context);
     return TextSelectionMenu(
       owner: state.context,
       anchors: state.contextMenuAnchors,
       buttonItems: [
         for (final item in state.contextMenuButtonItems)
-          if (item.type != ContextMenuButtonType.selectAll) item,
+          if (item.type != ContextMenuButtonType.selectAll &&
+              (canPaste || item.type != ContextMenuButtonType.paste))
+            item,
         if (!isDesktopPlatform &&
             selection.isCollapsed &&
             canSelectAll &&

@@ -394,6 +394,11 @@ class AlertDialog extends StatelessWidget {
   /// Sets the fields in [child] as an iOS alert does: as wide as its buttons.
   final bool hasFields;
 
+  /// Lines text among the fields of [hasFields] up with the title.
+  static const fieldTextPadding = EdgeInsets.symmetric(
+    horizontal: _textInset - _actionInset,
+  );
+
   /// The last action destroys data: red on the plain fill, as in UIKit.
   final bool destructive;
 
