@@ -105,11 +105,17 @@ class _DecorationListItemState extends State<DecorationListItem> {
           : full;
     }
     final insets = context.listInsets;
+    final joins = position != null && !proxyDecorator;
     final row = _ListRowSeparator(
       separated: widget.separated && !segmented && !proxyDecorator && !isEnd,
       emphasized: widget.invalid,
       states: _states,
       endIndent: insets.leading,
+      underlay: (
+        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+        above: joins && radius.topLeft == Radius.zero,
+        below: joins && radius.bottomLeft == Radius.zero,
+      ),
       child: Card(
         shape: AppShape.of(radius),
         stateShapes: segmented && !dragged && !(corners?.partway ?? false)

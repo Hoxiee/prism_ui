@@ -9,12 +9,14 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
   final bool emphasized;
   final WidgetStatesController states;
   final double endIndent;
+  final _Underlay underlay;
 
   const _ListRowSeparator({
     required this.separated,
     required this.emphasized,
     required this.states,
     required this.endIndent,
+    required this.underlay,
     required super.child,
   });
 
@@ -28,6 +30,7 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
         states: states,
         remote: RemoteFocusAdapter.isEnabledOf(context),
         endIndent: endIndent,
+        underlay: underlay,
         color: _color(context),
         textDirection: Directionality.of(context),
         devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
@@ -44,6 +47,7 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
       ..states = states
       ..remote = RemoteFocusAdapter.isEnabledOf(context)
       ..endIndent = endIndent
+      ..underlay = underlay
       ..color = _color(context)
       ..textDirection = Directionality.of(context)
       ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
@@ -54,6 +58,8 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
     }
   }
 }
+
+typedef _Underlay = ({Color color, bool above, bool below});
 
 class _ListRowSeparatorStart extends SingleChildRenderObjectWidget {
   const _ListRowSeparatorStart({required super.child});
@@ -94,6 +100,7 @@ class _RenderListRowSeparator extends RenderProxyBox {
     required WidgetStatesController states,
     required bool remote,
     required double endIndent,
+    required _Underlay underlay,
     required Color color,
     required TextDirection textDirection,
     required double devicePixelRatio,
@@ -102,6 +109,7 @@ class _RenderListRowSeparator extends RenderProxyBox {
        _states = states,
        _remote = remote,
        _endIndent = endIndent,
+       _underlay = underlay,
        _color = color,
        _textDirection = textDirection,
        _devicePixelRatio = devicePixelRatio {
@@ -170,6 +178,16 @@ class _RenderListRowSeparator extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  _Underlay _underlay;
+
+  set underlay(_Underlay value) {
+    if (_underlay == value) {
+      return;
+    }
+    _underlay = value;
+    markNeedsPaint();
+  }
+
   Color _color;
 
   set color(Color value) {
@@ -225,23 +243,51 @@ class _RenderListRowSeparator extends RenderProxyBox {
     _neighbour(below: false)?.markNeedsPaint();
   }
 
+  static bool _stacksUpwards(RenderObject parent) => switch (parent) {
+    RenderSliver(:final constraints) =>
+      constraints.axisDirection == AxisDirection.up,
+    RenderViewportBase(:final axisDirection) =>
+      axisDirection == AxisDirection.up,
+    _ => false,
+  };
+
+  /// Whether the lazy list holding [node] has a row past it, built or not.
+  static bool _listGoesOn(RenderObject node, {required bool next}) {
+    final data = node.parentData;
+    if (data is! SliverMultiBoxAdaptorParentData || node is! RenderBox) {
+      return false;
+    }
+    if (!next) {
+      return data.index! > 0;
+    }
+    final end = (data.layoutOffset ?? 0) + node.size.height;
+    final extent = (node.parent! as RenderSliver).geometry!.scrollExtent;
+    return extent - end > 0.01;
+  }
+
   _RenderListRowSeparator? _neighbour({required bool below}) {
     RenderObject node = this;
-    for (
-      var depth = 0;
-      node.parentData is! ContainerParentDataMixin<RenderObject>;
-      depth++
-    ) {
+    RenderObject? candidate;
+    var next = below;
+    for (var depth = 0; candidate == null; depth++) {
       final parent = node.parent;
       if (parent == null || depth == _maxSearchDepth) {
         return null;
       }
+      final data = node.parentData;
+      if (data is ContainerParentDataMixin<RenderObject>) {
+        next = below != _stacksUpwards(parent);
+        candidate = next ? data.nextSibling : data.previousSibling;
+        // The row above is looked up during layout too, before the list has an
+        // extent to compare with.
+        if (candidate == null &&
+            (parent is! RenderSliver ||
+                (below && _listGoesOn(node, next: next)))) {
+          return null;
+        }
+      }
       node = parent;
     }
-    final siblings = node.parentData! as ContainerParentDataMixin<RenderObject>;
-    RenderObject? candidate = below
-        ? siblings.nextSibling
-        : siblings.previousSibling;
     for (var depth = 0; candidate != null; depth++) {
       if (candidate is _RenderListRowSeparator) {
         return candidate;
@@ -249,15 +295,30 @@ class _RenderListRowSeparator extends RenderProxyBox {
       if (depth == _maxSearchDepth) {
         return null;
       }
-      RenderObject? onlyChild;
-      var childCount = 0;
-      candidate.visitChildren((child) {
-        onlyChild = child;
-        childCount++;
-      });
-      candidate = childCount == 1 ? onlyChild : null;
+      candidate = _nearestChild(candidate, first: next);
     }
     return null;
+  }
+
+  static RenderObject? _nearestChild(
+    RenderObject parent, {
+    required bool first,
+  }) {
+    if (parent
+        case final ContainerRenderObjectMixin<
+              RenderObject,
+              ContainerParentDataMixin<RenderObject>
+            >
+            children when parent is RenderSliver) {
+      return first ? children.firstChild : children.lastChild;
+    }
+    RenderObject? onlyChild;
+    var childCount = 0;
+    parent.visitChildren((child) {
+      onlyChild = child;
+      childCount++;
+    });
+    return childCount == 1 ? onlyChild : null;
   }
 
   @override
@@ -328,8 +389,47 @@ class _RenderListRowSeparator extends RenderProxyBox {
     }
   }
 
+  bool _paintsUnder({required bool below}) {
+    RenderObject node = this;
+    for (var parent = node.parent; parent != null; parent = node.parent) {
+      final data = node.parentData;
+      final next = below != _stacksUpwards(parent);
+      if (data is SliverMultiBoxAdaptorParentData) {
+        if (_listGoesOn(node, next: next)) {
+          return next;
+        }
+      } else if (data is ContainerParentDataMixin<RenderObject> &&
+          (parent is RenderSliver || parent is RenderFlex) &&
+          (next ? data.nextSibling : data.previousSibling) != null) {
+        // A main axis sliver group paints its first sliver last.
+        return next == (parent is RenderFlex);
+      }
+      node = parent;
+    }
+    return false;
+  }
+
+  /// Two antialiased edges that meet inside a device pixel leave it partly
+  /// bare, so the row that paints first runs a pixel under the other.
+  void _paintUnderlay(Canvas canvas, Offset offset) {
+    final (:color, :above, :below) = _underlay;
+    final pixel = 1 / _devicePixelRatio;
+    final paint = Paint()..color = color;
+    void paintAt(double edge) => canvas.drawRect(
+      Rect.fromLTWH(0, edge - pixel, size.width, pixel * 2).shift(offset),
+      paint,
+    );
+    if (above && _paintsUnder(below: false)) {
+      paintAt(0);
+    }
+    if (below && _paintsUnder(below: true)) {
+      paintAt(size.height);
+    }
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
+    _paintUnderlay(context.canvas, offset);
     super.paint(context, offset);
     _paintedOverhang = null;
     _realignRequested = false;
