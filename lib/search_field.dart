@@ -22,14 +22,13 @@ const double _textInset = 41;
 const double _clearReach = 49;
 const double _clearSize = 24;
 
-/// A search field as iOS 27 draws one, on [fill] or on what stands behind it.
+/// A search field as iOS 27 draws one, on what stands behind it.
 class SearchField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final bool autofocus;
   final double? height;
-  final Color? fill;
   final Glyph glyph;
   final String? hintText;
   final VoidCallback? onSubmitted;
@@ -44,7 +43,6 @@ class SearchField extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.height,
-    this.fill,
     this.glyph = Glyphs.search,
     this.hintText,
     this.onSubmitted,
@@ -105,8 +103,7 @@ class _SearchFieldState extends State<SearchField> {
             constraints: BoxConstraints.tightFor(
               height: widget.height ?? TonalButtonSize.bar.button,
             ),
-            filled: widget.fill != null,
-            fillColor: widget.fill,
+            filled: false,
             hintText: widget.hintText ?? localizations.search,
             border: pill.copyWith(borderSide: BorderSide.none),
             enabledBorder: pill.copyWith(borderSide: BorderSide.none),

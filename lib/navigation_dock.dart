@@ -14,6 +14,7 @@ import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/lens_content.dart';
+import 'package:prism_ui/rubber_band.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -111,11 +112,6 @@ final _glowInSpring = SpringDescription.withDurationAndBounce(
 final _glowOutSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 500),
 );
-
-double _rubberBand(double overshoot, double limit) {
-  final pull = 1 - 1 / (overshoot.abs() * 0.55 / limit + 1);
-  return limit * pull * overshoot.sign;
-}
 
 double _saturate(double value) => 1 - 2 / (math.exp(2 * value) + 1);
 
@@ -803,8 +799,8 @@ class _ElasticPressState extends State<ElasticPress>
                 position.dy.clamp(panel.top, panel.bottom),
               )
         : position - _origin;
-    _pullX.springTo(_rubberBand(pull.dx, limit), _trackSpring);
-    _pullY.springTo(_rubberBand(pull.dy, limit), _trackSpring);
+    _pullX.springTo(rubberBand(pull.dx, limit), _trackSpring);
+    _pullY.springTo(rubberBand(pull.dy, limit), _trackSpring);
   }
 
   void _handlePointerEnd(PointerEvent event) {
@@ -1309,10 +1305,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         : width - localPosition.dx;
     final position = _layout.positionOf(dx - _barPadding);
     if (position < 0) {
-      return _rubberBand(position, _overdrag);
+      return rubberBand(position, _overdrag);
     }
     if (position > _lastIndex) {
-      return _lastIndex + _rubberBand(position - _lastIndex, _overdrag);
+      return _lastIndex + rubberBand(position - _lastIndex, _overdrag);
     }
     return position;
   }
@@ -1464,7 +1460,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final overshoot =
         localPosition.dx - localPosition.dx.clamp(0.0, size.width);
     _stretch.springTo(
-      _rubberBand(overshoot, size.shortestSide * _pullLimit),
+      rubberBand(overshoot, size.shortestSide * _pullLimit),
       _trackSpring,
     );
     final position = _positionAt(localPosition);

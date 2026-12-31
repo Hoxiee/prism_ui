@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/deferred_push.dart';
 import 'package:prism_ui/keyboard_departure.dart';
+import 'package:prism_ui/rubber_band.dart';
 import 'package:prism_ui/scroll_behavior.dart';
 import 'package:prism_ui/surface.dart';
 
@@ -36,9 +37,9 @@ const _hardestThrow = 0.75;
 /// UIScrollView.DecelerationRate.fast, which iOS projects a release with.
 const _projectionTime = 0.99 / (1 - 0.99) / 1000;
 
-/// UIKit's rubber band past the tallest detent, read from iOS 27.
+/// How far past the tallest detent UIKit's rubber band reaches, read from
+/// iOS 27.
 const _rubberBandExtent = 100.0;
-const _rubberBandCoefficient = 0.55;
 
 const _settleTolerance = Tolerance(distance: 0.5, velocity: 10);
 
@@ -261,19 +262,12 @@ double _rounded(double x, double width) {
   return reach * reach / (4 * width);
 }
 
-double _rubberBand(double overshoot, double extent) {
-  if (overshoot <= 0 || extent <= 0) {
-    return 0;
-  }
-  return (1 - 1 / (overshoot * _rubberBandCoefficient / extent + 1)) * extent;
-}
-
 double _overshootOf(double stretch, double extent) {
   if (stretch <= 0 || extent <= 0) {
     return 0;
   }
   final reach = math.min(stretch, extent * 0.99);
-  return extent / _rubberBandCoefficient * reach / (extent - reach);
+  return extent / rubberBandCoefficient * reach / (extent - reach);
 }
 
 /// SpringSimulation picks its solution by the sign of a discriminant that a
@@ -470,7 +464,7 @@ class _SheetModel extends ChangeNotifier {
             math.min(stops.first, outside ?? stops.first),
             math.max(stops.last, outside ?? stops.last),
           ) +
-          _rubberBand(overshoot, _stretchExtent(stops.last)),
+          rubberBand(overshoot, _stretchExtent(stops.last)),
     _Settling(:final stop, :final offset) => stops[stop] + offset,
     _Gliding(:final glide) => glide.value - _keyboard,
   };

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color_scheme.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/scroll_behavior.dart' show isTouchPlatform;
 
 const _knobDiameter = 16.5;
 const _knobOverlap = 3.0;
@@ -14,20 +15,12 @@ const _knobReach = _knobDiameter - _knobOverlap;
 Color textSelectionColorOf(ColorScheme colorScheme) => colorScheme.primary
     .withValues(alpha: colorScheme.brightness == Brightness.dark ? 0.35 : 0.2);
 
-bool get isDesktopPlatform => switch (defaultTargetPlatform) {
-  TargetPlatform.macOS ||
-  TargetPlatform.linux ||
-  TargetPlatform.windows => true,
-  _ => false,
-};
+bool get isDesktopPlatform => !isTouchPlatform(defaultTargetPlatform);
 
 TextSelectionControls textSelectionControlsFor(TargetPlatform platform) =>
-    switch (platform) {
-      TargetPlatform.macOS ||
-      TargetPlatform.linux ||
-      TargetPlatform.windows => _pointerTextSelectionControls,
-      _ => _touchTextSelectionControls,
-    };
+    isTouchPlatform(platform)
+    ? _touchTextSelectionControls
+    : _pointerTextSelectionControls;
 
 final TextSelectionControls _touchTextSelectionControls =
     _TouchTextSelectionControls();

@@ -42,9 +42,8 @@ class PageTransitionSwitcher extends StatefulWidget {
   const PageTransitionSwitcher({
     super.key,
     this.duration = const Duration(milliseconds: 300),
-    this.reverse = false,
     required this.transitionBuilder,
-    this.layoutBuilder = defaultLayoutBuilder,
+    required this.layoutBuilder,
     this.child,
   });
 
@@ -52,15 +51,9 @@ class PageTransitionSwitcher extends StatefulWidget {
 
   final Duration duration;
 
-  final bool reverse;
-
   final PageTransitionSwitcherTransitionBuilder transitionBuilder;
 
   final PageTransitionSwitcherLayoutBuilder layoutBuilder;
-
-  static Widget defaultLayoutBuilder(List<Widget> entries) {
-    return Stack(alignment: Alignment.center, children: entries);
-  }
 
   @override
   State<PageTransitionSwitcher> createState() => _PageTransitionSwitcherState();
@@ -112,11 +105,7 @@ class _PageTransitionSwitcherState extends State<PageTransitionSwitcher>
     assert(shouldAnimate || _currentEntry == null);
     if (_currentEntry != null) {
       assert(shouldAnimate);
-      if (widget.reverse) {
-        _currentEntry!.primaryController.reverse();
-      } else {
-        _currentEntry!.secondaryController.forward();
-      }
+      _currentEntry!.secondaryController.forward();
       _currentEntry = null;
     }
     if (widget.child == null) {
@@ -131,13 +120,7 @@ class _PageTransitionSwitcherState extends State<PageTransitionSwitcher>
       vsync: this,
     );
     if (shouldAnimate) {
-      if (widget.reverse) {
-        primaryController.value = 1.0;
-        secondaryController.value = 1.0;
-        secondaryController.reverse();
-      } else {
-        primaryController.forward();
-      }
+      primaryController.forward();
     } else {
       assert(_activeEntries.isEmpty);
       primaryController.value = 1.0;
@@ -148,13 +131,8 @@ class _PageTransitionSwitcherState extends State<PageTransitionSwitcher>
       secondaryController: secondaryController,
       builder: widget.transitionBuilder,
     );
-    if (widget.reverse && _activeEntries.isNotEmpty) {
-      // Add below old child.
-      _activeEntries.insert(_activeEntries.length - 1, _currentEntry!);
-    } else {
-      // Add on top of old child.
-      _activeEntries.add(_currentEntry!);
-    }
+    // Add on top of old child.
+    _activeEntries.add(_currentEntry!);
   }
 
   _ChildEntry _newEntry({
@@ -176,16 +154,6 @@ class _PageTransitionSwitcherState extends State<PageTransitionSwitcher>
     );
     secondaryController.addStatusListener((AnimationStatus status) {
       if (status == AnimationStatus.completed) {
-        assert(mounted);
-        assert(_activeEntries.contains(entry));
-        setState(() {
-          _activeEntries.remove(entry);
-          entry.dispose();
-        });
-      }
-    });
-    primaryController.addStatusListener((AnimationStatus status) {
-      if (status == AnimationStatus.dismissed) {
         assert(mounted);
         assert(_activeEntries.contains(entry));
         setState(() {

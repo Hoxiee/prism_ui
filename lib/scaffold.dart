@@ -441,11 +441,8 @@ class AppBarActionButton extends StatelessWidget {
   }
 }
 
-const double appBarActionSpace = 4;
-
 const double barButtonGap = 8;
 const double _headerOverhang = 16;
-const double _iconButtonTapPadding = 4;
 
 /// Where a filled button sits from the app bar edge, leading included: the
 /// bar's layout margin. On a phone iOS 27 sets it to the list's inner inset at
@@ -457,8 +454,6 @@ double appBarActionInset(BuildContext context, bool compact) {
       : ListInsets.compact.leading;
 }
 
-double _iconActionInset(bool isMobileView) => isMobileView ? 4 : 8;
-
 double appBarLeadingWidth(BuildContext context, bool compact) =>
     TonalButtonSize.bar.button + appBarActionInset(context, compact) * 2;
 
@@ -468,49 +463,23 @@ bool isCompactBar(BuildContext context, bool isMobileView) {
   return isMobileView || (sheet != null && sheet != SheetType.page);
 }
 
-enum AppBarActionEdge {
-  icon,
-  container;
-
-  double spaceOf(BuildContext context, bool isMobileView) => switch (this) {
-    icon => _iconActionInset(isMobileView) - _tapPaddingOf(context),
-    container => appBarActionInset(
-      context,
-      isCompactBar(context, isMobileView),
-    ),
-  };
-
-  double get gap => switch (this) {
-    icon => appBarActionSpace,
-    container => barButtonGap,
-  };
-}
-
-/// Only the touch platforms ask for the 48 dp target that pads the container out.
-double _tapPaddingOf(BuildContext context) =>
-    Theme.of(context).tapTargetSize == TapTargetSize.padded
-    ? _iconButtonTapPadding
-    : 0;
-
-List<Widget> genActions(
-  List<Widget> actions, {
-  required AppBarActionEdge edge,
-}) {
+List<Widget> genActions(List<Widget> actions) {
   return <Widget>[
-    ...separatedBy(actions, SizedBox(width: edge.gap)),
-    ActionEdgeGap(edge),
+    ...separatedBy(actions, const SizedBox(width: barButtonGap)),
+    const ActionEdgeGap(),
   ];
 }
 
 class ActionEdgeGap extends StatelessWidget {
-  const ActionEdgeGap(this.edge, {super.key});
-
-  final AppBarActionEdge edge;
+  const ActionEdgeGap({super.key});
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: edge.spaceOf(context, ViewScope.isMobileOf(context)),
+      width: appBarActionInset(
+        context,
+        isCompactBar(context, ViewScope.isMobileOf(context)),
+      ),
     );
   }
 }

@@ -388,7 +388,6 @@ class _EnterItemState extends State<_EnterItem>
     return FadeSlideEnterTransition(
       animation: animation,
       distance: _enterRise,
-      axis: Axis.vertical,
       child: widget.child,
     );
   }

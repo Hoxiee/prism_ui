@@ -29,6 +29,7 @@ import 'package:prism_ui/typography.dart';
 import 'goo.dart';
 import 'liquid_glass.dart';
 import 'navigation_dock.dart' show ElasticPress, ElasticPressHandle;
+import 'outer_shadows.dart';
 import 'text.dart';
 
 typedef PopupAnchorResolver = Rect? Function();
@@ -1097,29 +1098,19 @@ class _RenderPopupMorph extends RenderProxyBox {
     double radius,
     double strength,
   ) {
-    final reach = _shadows.fold(
-      0.0,
-      (reach, shadow) =>
-          math.max(reach, shadow.blurSigma * 3 + shadow.offset.distance),
-    );
-    // The blur shades under the platter too; keep that out of fading content.
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(path.getBounds().inflate(reach))
-          ..addPath(path, Offset.zero),
-      );
     final corners = AppRadius.all(radius);
-    for (final shadow in _shadows) {
-      canvas.drawRSuperellipse(
+    // The blur shades under the platter too; keep that out of fading content.
+    paintOuterShadows(
+      canvas,
+      path,
+      path.getBounds(),
+      _shadows,
+      (shadow) => canvas.drawRSuperellipse(
         corners.toRSuperellipse(rect.shift(shadow.offset)),
         shadow.toPaint()
           ..color = shadow.color.withValues(alpha: shadow.color.a * strength),
-      );
-    }
-    canvas.restore();
+      ),
+    );
   }
 
   void _paintSource(

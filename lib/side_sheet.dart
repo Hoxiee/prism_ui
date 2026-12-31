@@ -1,7 +1,4 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/l10n.dart';
 import 'package:prism_ui/color.dart';
@@ -24,15 +21,12 @@ double _widthFor(double viewWidth, double? maxWidth) {
   return (viewWidth * _widthFactor).clamp(_minWidth, cap);
 }
 
-class SideSheet extends StatefulWidget {
+class SideSheet extends StatelessWidget {
   const SideSheet({super.key, this.backgroundColor, required this.builder});
 
   final WidgetBuilder builder;
 
   final Color? backgroundColor;
-
-  @override
-  State<SideSheet> createState() => _SideSheetState();
 
   static AnimationController createAnimationController(TickerProvider vsync) {
     return AnimationController(
@@ -42,199 +36,16 @@ class SideSheet extends StatefulWidget {
       vsync: vsync,
     );
   }
-}
-
-class _SideSheetState extends State<SideSheet> {
-  final GlobalKey _childKey = GlobalKey(debugLabel: 'SideSheet child');
 
   @override
   Widget build(BuildContext context) {
     return Surface(
-      key: _childKey,
       color:
-          widget.backgroundColor ??
+          backgroundColor ??
           SurfaceLevel.page.colorOf(Theme.of(context).colorScheme),
       shape: AppShape.none,
-      child: widget.builder(context),
+      child: builder(context),
     );
-  }
-}
-
-typedef _SizeChangeCallback<Size> = void Function(Size);
-
-class _SideSheetLayoutWithSizeListener extends SingleChildRenderObjectWidget {
-  const _SideSheetLayoutWithSizeListener({
-    required this.onChildSizeChanged,
-    required this.animationValue,
-    required this.width,
-    super.child,
-  });
-
-  final _SizeChangeCallback<Size> onChildSizeChanged;
-  final double animationValue;
-  final double width;
-
-  @override
-  _RenderSideSheetLayoutWithSizeListener createRenderObject(
-    BuildContext context,
-  ) {
-    return _RenderSideSheetLayoutWithSizeListener(
-      onChildSizeChanged: onChildSizeChanged,
-      animationValue: animationValue,
-      width: width,
-    );
-  }
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderSideSheetLayoutWithSizeListener renderObject,
-  ) {
-    renderObject.onChildSizeChanged = onChildSizeChanged;
-    renderObject.animationValue = animationValue;
-    renderObject.width = width;
-  }
-}
-
-class _RenderSideSheetLayoutWithSizeListener extends RenderShiftedBox {
-  _RenderSideSheetLayoutWithSizeListener({
-    RenderBox? child,
-    required _SizeChangeCallback<Size> onChildSizeChanged,
-    required double animationValue,
-    required double width,
-  }) : _onChildSizeChanged = onChildSizeChanged,
-       _animationValue = animationValue,
-       _width = width,
-       super(child);
-
-  Size _lastSize = Size.zero;
-
-  _SizeChangeCallback<Size> get onChildSizeChanged => _onChildSizeChanged;
-  _SizeChangeCallback<Size> _onChildSizeChanged;
-
-  set onChildSizeChanged(_SizeChangeCallback<Size> newCallback) {
-    if (_onChildSizeChanged == newCallback) {
-      return;
-    }
-
-    _onChildSizeChanged = newCallback;
-    markNeedsLayout();
-  }
-
-  double get animationValue => _animationValue;
-  double _animationValue;
-
-  set animationValue(double newValue) {
-    if (_animationValue == newValue) {
-      return;
-    }
-
-    _animationValue = newValue;
-    markNeedsLayout();
-  }
-
-  double get width => _width;
-  double _width;
-
-  set width(double newValue) {
-    if (_width == newValue) {
-      return;
-    }
-
-    _width = newValue;
-    markNeedsLayout();
-  }
-
-  Size _getSize(BoxConstraints constraints) {
-    return constraints.constrain(constraints.biggest);
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) {
-    final double width = _getSize(
-      BoxConstraints.tightForFinite(height: height),
-    ).width;
-    if (width.isFinite) {
-      return width;
-    }
-    return 0.0;
-  }
-
-  @override
-  double computeMaxIntrinsicWidth(double height) {
-    final double width = _getSize(
-      BoxConstraints.tightForFinite(height: height),
-    ).width;
-    if (width.isFinite) {
-      return width;
-    }
-    return 0.0;
-  }
-
-  @override
-  double computeMinIntrinsicHeight(double width) {
-    final double height = _getSize(
-      BoxConstraints.tightForFinite(width: width),
-    ).height;
-    if (height.isFinite) {
-      return height;
-    }
-    return 0.0;
-  }
-
-  @override
-  double computeMaxIntrinsicHeight(double width) {
-    final double height = _getSize(
-      BoxConstraints.tightForFinite(width: width),
-    ).height;
-    if (height.isFinite) {
-      return height;
-    }
-    return 0.0;
-  }
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    return _getSize(constraints);
-  }
-
-  BoxConstraints _getConstraintsForChild(BoxConstraints constraints) {
-    return BoxConstraints.tightFor(
-      width: math.min(width, constraints.maxWidth),
-      height: constraints.maxHeight,
-    );
-  }
-
-  Offset _getPositionForChild(Size size, Size childSize) {
-    return Offset(size.width - childSize.width * animationValue, 0.0);
-  }
-
-  @override
-  void performLayout() {
-    size = _getSize(constraints);
-    if (child != null) {
-      final BoxConstraints childConstraints = _getConstraintsForChild(
-        constraints,
-      );
-      assert(childConstraints.debugAssertIsValid(isAppliedConstraint: true));
-      child!.layout(
-        childConstraints,
-        parentUsesSize: !childConstraints.isTight,
-      );
-      final BoxParentData childParentData = child!.parentData! as BoxParentData;
-      childParentData.offset = _getPositionForChild(
-        size,
-        childConstraints.isTight ? childConstraints.smallest : child!.size,
-      );
-      final Size childSize = childConstraints.isTight
-          ? childConstraints.smallest
-          : child!.size;
-
-      if (_lastSize != childSize) {
-        _lastSize = childSize;
-        _onChildSizeChanged.call(_lastSize);
-      }
-    }
   }
 }
 
@@ -249,6 +60,16 @@ class _ModalSideSheet<T> extends StatefulWidget {
 }
 
 class _ModalSideSheetState<T> extends State<_ModalSideSheet<T>> {
+  late double _width;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = widget.route;
+    _width = _widthFor(MediaQuery.sizeOf(context).width, route.maxWidth);
+    route._clipDetailsNotifier.value = EdgeInsets.only(right: _width);
+  }
+
   String _getRouteLabel(UiLocalizations localizations) {
     switch (defaultTargetPlatform) {
       case TargetPlatform.iOS:
@@ -259,23 +80,22 @@ class _ModalSideSheetState<T> extends State<_ModalSideSheet<T>> {
     }
   }
 
-  EdgeInsets _getNewClipDetails(Size topLayerSize) {
-    return EdgeInsets.fromLTRB(0, 0, topLayerSize.width, 0);
-  }
-
   @override
   Widget build(BuildContext context) {
     assert(debugCheckHasMediaQuery(context));
     final localizations = UiLocalizations.of(context);
     final String routeLabel = _getRouteLabel(localizations);
     final route = widget.route;
-    final width = _widthFor(MediaQuery.sizeOf(context).width, route.maxWidth);
     return AnimatedBuilder(
       animation: route.animation!,
-      child: route.dragBackDetector(
-        SideSheet(
-          builder: route.builder,
-          backgroundColor: widget.backgroundColor,
+      child: SizedBox(
+        width: _width,
+        height: double.infinity,
+        child: route.dragBackDetector(
+          SideSheet(
+            builder: route.builder,
+            backgroundColor: widget.backgroundColor,
+          ),
         ),
       ),
       builder: (BuildContext context, Widget? child) {
@@ -287,15 +107,12 @@ class _ModalSideSheetState<T> extends State<_ModalSideSheet<T>> {
           label: routeLabel,
           explicitChildNodes: true,
           child: ClipRect(
-            child: _SideSheetLayoutWithSizeListener(
-              onChildSizeChanged: (Size size) {
-                widget.route._didChangeBarrierSemanticsClip(
-                  _getNewClipDetails(size),
-                );
-              },
-              animationValue: animationValue,
-              width: width,
-              child: child,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FractionalTranslation(
+                translation: Offset(1 - animationValue, 0),
+                child: child,
+              ),
             ),
           ),
         );
@@ -334,13 +151,9 @@ class ModalSideSheetRoute<T> extends PopupRoute<T>
     super.dispose();
   }
 
-  bool _didChangeBarrierSemanticsClip(EdgeInsets newClipDetails) {
-    if (_clipDetailsNotifier.value == newClipDetails) {
-      return false;
-    }
-    _clipDetailsNotifier.value = newClipDetails;
-    return true;
-  }
+  // The sheet stands on the right whichever way the text runs.
+  @override
+  TextDirection dragBackDirectionOf(BuildContext context) => TextDirection.ltr;
 
   @override
   Duration get transitionDuration => _sideSheetEnterDuration;

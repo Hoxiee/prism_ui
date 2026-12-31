@@ -7,6 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/motion.dart';
+import 'package:prism_ui/rubber_band.dart';
 
 /// iOS 27's interactive pop, as measured on the simulator: the page trails
 /// the finger on a stiff spring, pops when the distance dragged plus the
@@ -27,7 +28,6 @@ const double _flickSpeed = 1.5;
 const double _flickRampStart = 1;
 const double _flickBoost = 4.25;
 const double _touchSlop = 30;
-const double _rubberStiffness = 0.55;
 const double _rubberReach = 0.5;
 const double _dragEdge = 1e-6;
 
@@ -80,6 +80,11 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
   @protected
   bool get dragBackDownward => false;
 
+  /// The text direction whose reading end the page leaves toward.
+  @protected
+  TextDirection dragBackDirectionOf(BuildContext context) =>
+      Directionality.of(context);
+
   @protected
   double dragBackSlopOf(
     PointerDeviceKind kind,
@@ -104,12 +109,7 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
     final width = _dragBackExtent.width;
     final reach = _rubberReach * width;
     final dx = translation.dx;
-    return Offset(
-      dx >= 0
-          ? math.min(dx, width)
-          : -(1 - 1 / (_rubberStiffness * -dx / reach + 1)) * reach,
-      0,
-    );
+    return Offset(dx >= 0 ? math.min(dx, width) : rubberBand(dx, reach), 0);
   }
 
   @protected
@@ -417,7 +417,7 @@ class _DragBackDetectorState extends State<_DragBackDetector> {
     super.dispose();
   }
 
-  double get _towardEnd => switch (Directionality.of(context)) {
+  double get _towardEnd => switch (widget.route.dragBackDirectionOf(context)) {
     TextDirection.rtl => -1,
     TextDirection.ltr => 1,
   };

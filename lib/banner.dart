@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/liquid_glass.dart';
+import 'package:prism_ui/rubber_band.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -27,7 +28,6 @@ const _exitDuration = Duration(milliseconds: 170);
 const _dismissVelocity = 700.0;
 const _dismissFraction = 0.5;
 const _pullExtent = 40.0;
-const _pullCoefficient = 0.55;
 
 enum BannerLevel {
   info,
@@ -516,9 +516,7 @@ class _BannerState extends State<_Banner> with TickerProviderStateMixin {
       return;
     }
     _pull += details.primaryDelta ?? 0;
-    _drag.value = _pull <= 0
-        ? _pull
-        : _pullExtent * (1 - 1 / (_pullCoefficient * _pull / _pullExtent + 1));
+    _drag.value = _pull <= 0 ? _pull : rubberBand(_pull, _pullExtent);
   }
 
   void _handleDragEnd(double velocity) {

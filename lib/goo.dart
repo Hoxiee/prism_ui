@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'liquid_glass.dart';
 import 'navigation_dock.dart';
+import 'outer_shadows.dart';
 
 // At rest no closer than buttons stand in a bar, so none bulges toward its
 // neighbor until a press swells it, as iOS 27 merges a search field it swells
@@ -295,23 +296,13 @@ class _RenderGooSurface extends RenderProxyBox {
     if (_shadows.isEmpty) {
       return;
     }
-    final reach = _shadows.fold(
-      0.0,
-      (reach, shadow) =>
-          math.max(reach, shadow.offset.distance + shadow.blurRadius * 2),
+    paintOuterShadows(
+      canvas,
+      path,
+      bounds,
+      _shadows,
+      (shadow) => canvas.drawPath(path.shift(shadow.offset), shadow.toPaint()),
     );
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(bounds.inflate(reach))
-          ..addPath(path, Offset.zero),
-      );
-    for (final shadow in _shadows) {
-      canvas.drawPath(path.shift(shadow.offset), shadow.toPaint());
-    }
-    canvas.restore();
   }
 }
 

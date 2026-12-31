@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/outer_shadows.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/theme_data.dart';
 
@@ -1311,33 +1312,18 @@ class LiquidGlassPane {
     Rect rect,
     BorderRadius corners,
     List<BoxShadow> shadows,
-  ) {
-    final shape = AppShape.of(corners);
-    final reach = shadows.fold(
-      0.0,
-      (reach, shadow) => math.max(
-        reach,
-        shadow.offset.distance + shadow.spreadRadius + shadow.blurRadius * 2,
+  ) => paintOuterShadows(
+    canvas,
+    AppShape.of(corners).getOuterPath(rect),
+    rect,
+    shadows,
+    (shadow) => canvas.drawRSuperellipse(
+      corners.toRSuperellipse(
+        rect.shift(shadow.offset).inflate(shadow.spreadRadius),
       ),
-    );
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(reach))
-          ..addPath(shape.getOuterPath(rect), Offset.zero),
-      );
-    for (final shadow in shadows) {
-      canvas.drawRSuperellipse(
-        corners.toRSuperellipse(
-          rect.shift(shadow.offset).inflate(shadow.spreadRadius),
-        ),
-        shadow.toPaint(),
-      );
-    }
-    canvas.restore();
-  }
+      shadow.toPaint(),
+    ),
+  );
 }
 
 abstract final class _GlassProgram {

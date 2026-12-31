@@ -48,20 +48,18 @@ class ListHeader extends StatelessWidget {
   final String? caption;
   final List<IconButtonData> actions;
   final Widget? trailing;
-  final EdgeInsets? padding;
 
   const ListHeader({
     super.key,
     required this.title,
     this.caption,
-    this.padding,
     this.actions = const [],
     this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
-    final padding = this.padding ?? listHeaderPaddingOf(context);
+    final padding = listHeaderPaddingOf(context);
     final header = ListTextScope.of(context).header;
     final lineHeight = MeasureScope.of(context).textHeight(header);
     final caption = this.caption;
