@@ -39,6 +39,9 @@ class GooSurface extends StatelessWidget {
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_GooScope>() != null;
 
+  static Color? fillOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_GooScope>()?.fill;
+
   /// Stands a button's content on a pane of the surface.
   static Widget buttonBackground(
     BuildContext context,
@@ -49,6 +52,7 @@ class GooSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _GooScope(
+      fill: glass == null ? color : const Color(0x00000000),
       child: _GooSurfaceBox(
         glass: glass,
         color: color,
@@ -60,10 +64,26 @@ class GooSurface extends StatelessWidget {
 }
 
 class _GooScope extends InheritedWidget {
-  const _GooScope({required super.child});
+  const _GooScope({required this.fill, required super.child});
+
+  final Color fill;
 
   @override
-  bool updateShouldNotify(_GooScope oldWidget) => false;
+  bool updateShouldNotify(_GooScope oldWidget) => fill != oldWidget.fill;
+}
+
+/// A [GooSurface] paints its panes itself, so an [Opacity] of 0 leaves them.
+class GooPaneHider extends InheritedWidget {
+  const GooPaneHider({super.key, required this.hidden, required super.child});
+
+  final bool hidden;
+
+  static bool _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GooPaneHider>()?.hidden ??
+      false;
+
+  @override
+  bool updateShouldNotify(GooPaneHider oldWidget) => hidden != oldWidget.hidden;
 }
 
 /// A pill of the [GooSurface] above, swelling with the presses around it.
@@ -71,10 +91,27 @@ class GooPane extends SingleChildRenderObjectWidget {
   const GooPane({super.key, super.child});
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderGooPane();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGooPane(hidden: GooPaneHider._of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderGooPane).hidden = GooPaneHider._of(context);
+  }
 }
 
 class _RenderGooPane extends RenderProxyBox {
+  _RenderGooPane({required bool hidden}) : _hidden = hidden;
+
+  bool _hidden;
+  set hidden(bool value) {
+    if (value == _hidden) {
+      return;
+    }
+    _hidden = value;
+    _surface?.markNeedsPaint();
+  }
+
   _RenderGooSurface? _surface;
   VoidCallback? _unfollow;
 
@@ -203,7 +240,10 @@ class _RenderGooSurface extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final panes = _rows([
       for (final pane in _panes)
-        if (pane.attached && pane.hasSize && !pane.size.isEmpty)
+        if (!pane._hidden &&
+            pane.attached &&
+            pane.hasSize &&
+            !pane.size.isEmpty)
           (
             rect: MatrixUtils.transformRect(
               pane.getTransformTo(this),
@@ -395,6 +435,7 @@ enum _Reach { deep, flowing, clear }
 /// Fans out of [b]'s center where it flows into [a], each ray stepping as far
 /// as no distance can cross zero, to where the blend ends or deep into [a];
 /// convex, [a] holds all between the first and last of a run of those deep.
+/// A long [b] swells [a]'s far edge too, so its rays go on through [a].
 /// Of [turns] rays, every [_seedTurns]th goes first, the rest only where the
 /// pair flows and until one cast midway lies within [tolerance] of the chord.
 Path? _bridge(
@@ -413,12 +454,13 @@ Path? _bridge(
       _smoothMin(toA(point), _pillDistance(b, point), blend);
   final center = b.center;
   final limit = b.longestSide / 2 + a.longestSide + blend;
+  final round = b.longestSide - b.shortestSide < 1e-3;
   Offset reach(Offset direction) {
     var inside = 0.0;
     for (var distance = 0.0; distance < limit;) {
       final point = center + direction * distance;
       final platter = toA(point);
-      if (platter < -blend) {
+      if (round && platter < -blend) {
         return point;
       }
       final depth = _smoothMin(platter, _pillDistance(b, point), blend);
@@ -435,7 +477,10 @@ Path? _bridge(
         break;
       }
       inside = distance;
-      distance += math.max(0.5, math.min(-depth, platter + blend));
+      distance += math.max(
+        0.5,
+        round ? math.min(-depth, platter + blend) : -depth,
+      );
     }
     return center + direction * inside;
   }
@@ -454,7 +499,7 @@ Path? _bridge(
   void cast(int turn) {
     final end = reach(Offset.fromDirection(turn / turns * 2 * math.pi));
     ends[turn] = end;
-    depths[turn] = toA(end);
+    depths[turn] = round ? toA(end) : toA(end) - _pillDistance(b, end);
   }
 
   void skip(int from, int to) {

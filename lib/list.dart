@@ -278,6 +278,7 @@ class _HeaderActions extends StatelessWidget {
               child: switch (data.menuItems) {
                 null => _button(context, data, data.onPressed),
                 final menuItems => PopupAnchor(
+                  bare: true,
                   targetBuilder: (open) => _button(context, data, open),
                   popupBuilder: (_) => PopupMenu(items: menuItems()),
                 ),

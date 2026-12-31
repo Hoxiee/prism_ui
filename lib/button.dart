@@ -14,6 +14,7 @@ import 'common_button.dart';
 import 'goo.dart';
 import 'liquid_glass.dart';
 import 'navigation_dock.dart';
+import 'popup.dart' show PopupSource;
 import 'package:prism_ui/theme_data.dart';
 
 enum TonalButtonSize {
@@ -43,7 +44,8 @@ final _markFade = SpringDescription.withDurationAndBounce(
 );
 
 /// Buttons sharing one filled pill, which answers a press on any of them as a
-/// single button does and marks the one under a pointer.
+/// single button does, marks the one under a pointer, and turns as a whole
+/// into the menu any of them opens.
 class TonalButtonGroup extends StatefulWidget {
   const TonalButtonGroup({
     super.key,
@@ -85,41 +87,57 @@ class _TonalButtonGroupState extends State<TonalButtonGroup>
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final row = Row(mainAxisSize: MainAxisSize.min, children: widget.children);
+    final goo = GooSurface.fillOf(context);
+    final glass = TonalButtonTheme.glassOf(context);
+    final fill = context.raisedSurfaceLevel.colorOf(colorScheme);
+    return ElasticPress(
+      child: PopupSource(
+        fill: goo ?? (glass ? Colors.transparent : fill),
+        picture: Row(mainAxisSize: MainAxisSize.min, children: widget.children),
+        builder: (context, row) {
+          final buttons = _buildButtons(context, row);
+          if (goo != null) {
+            return GooPane(child: buttons);
+          }
+          return glass
+              ? _buildGlass(colorScheme, buttons)
+              : DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: fill,
+                    shape: AppShape.full,
+                  ),
+                  child: buttons,
+                );
+        },
+      ),
+    );
+  }
+
+  Widget _buildButtons(BuildContext context, Widget row) {
     final mark = widget.children.length > 1 ? _mark ??= _HoverMark(this) : null;
-    final buttons = TonalButtonTheme(
+    return TonalButtonTheme(
       grouped: true,
       size: widget.size,
       child: mark == null
           ? row
           : _HoverMarkScope(mark: mark, child: mark.build(context, row)),
     );
-    if (GooSurface.of(context)) {
-      return ElasticPress(child: GooPane(child: buttons));
-    }
-    return ElasticPress(
-      child: TonalButtonTheme.glassOf(context)
-          ? Listener(
-              onPointerDown: _handlePointerDown,
-              onPointerUp: _handlePointerEnd,
-              onPointerCancel: _handlePointerEnd,
-              child: ValueListenableBuilder(
-                valueListenable: _pointer,
-                builder: (_, pointer, child) => LiquidGlass(
-                  style: LiquidGlassStyle.regular(colorScheme),
-                  pressed: pointer != null,
-                  child: child,
-                ),
-                child: buttons,
-              ),
-            )
-          : DecoratedBox(
-              decoration: ShapeDecoration(
-                color: context.raisedSurfaceLevel.colorOf(colorScheme),
-                shape: AppShape.full,
-              ),
-              child: buttons,
-            ),
+  }
+
+  Widget _buildGlass(ColorScheme colorScheme, Widget buttons) {
+    return Listener(
+      onPointerDown: _handlePointerDown,
+      onPointerUp: _handlePointerEnd,
+      onPointerCancel: _handlePointerEnd,
+      child: ValueListenableBuilder(
+        valueListenable: _pointer,
+        builder: (_, pointer, child) => LiquidGlass(
+          style: LiquidGlassStyle.regular(colorScheme),
+          pressed: pointer != null,
+          child: child,
+        ),
+        child: buttons,
+      ),
     );
   }
 }

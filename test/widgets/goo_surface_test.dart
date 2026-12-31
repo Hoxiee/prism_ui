@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -29,6 +31,37 @@ void main() {
 
     expect(outline.contains(const Offset(310, 2)), isFalse);
     expect(outline.contains(const Offset(310, 42)), isFalse);
+  });
+
+  test('a long pill flows into a rectangle without a break', () {
+    const blend = 14.0;
+    const rect = Rect.fromLTWH(-39.8, -8.7, 53.2, 38);
+    const radius = 19.0;
+    final pill = Rect.fromCenter(center: Offset.zero, width: 114, height: 38);
+
+    double distance(Rect box, double corner, Offset point) {
+      final from = point - box.center;
+      final x = from.dx.abs() - box.width / 2 + corner;
+      final y = from.dy.abs() - box.height / 2 + corner;
+      return Offset(math.max(x, 0), math.max(y, 0)).distance +
+          math.min(math.max(x, y), 0) -
+          corner;
+    }
+
+    final outline = gooPairOutline(rect, radius, pill, blend);
+    final bounds = rect.expandToInclude(pill).inflate(blend);
+    for (var x = bounds.left; x < bounds.right; x++) {
+      for (var y = bounds.top; y < bounds.bottom; y++) {
+        final point = Offset(x, y);
+        final a = distance(rect, radius, point);
+        final b = distance(pill, pill.height / 2, point);
+        final share = (0.5 + 0.5 * (b - a) / blend).clamp(0.0, 1.0);
+        final depth = b + (a - b) * share - blend * share * (1 - share);
+        if (depth.abs() > 1.2) {
+          expect(outline.contains(point), depth < 0, reason: '$point');
+        }
+      }
+    }
   });
 
   testWidgets('buttons under a goo surface stand on its panes', (tester) async {
