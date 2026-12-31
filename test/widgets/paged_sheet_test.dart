@@ -325,7 +325,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 32));
-      expect(cardClips(), hasLength(2));
+      expect(cardClips(), hasLength(1));
 
       await tester.pump(const Duration(milliseconds: 28));
       expect(cardClips(), hasLength(1));
@@ -345,7 +345,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 32));
       expect(
         cardClipsOf(tester, top: AppCorner.alert, bottom: AppCorner.alert),
-        hasLength(2),
+        hasLength(1),
       );
       await tester.pump(const Duration(milliseconds: 28));
       expect(

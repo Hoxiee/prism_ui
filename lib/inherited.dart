@@ -65,6 +65,44 @@ class PageSwitchScope extends InheritedWidget {
   }
 }
 
+/// Collects the progress indicators turning in a page, which a still picture of
+/// the page would stop.
+class ProgressScope extends InheritedWidget {
+  const ProgressScope({super.key, required this.turning, required super.child});
+
+  final Set<Object> turning;
+
+  @override
+  bool updateShouldNotify(ProgressScope oldWidget) =>
+      !identical(turning, oldWidget.turning);
+}
+
+mixin ProgressMixin<T extends StatefulWidget> on State<T> {
+  Set<Object>? _turning;
+
+  @protected
+  bool get turns;
+
+  @protected
+  void updateTurning() => turns ? _turning?.add(this) : _turning?.remove(this);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _turning?.remove(this);
+    _turning = context
+        .dependOnInheritedWidgetOfExactType<ProgressScope>()
+        ?.turning;
+    updateTurning();
+  }
+
+  @override
+  void dispose() {
+    _turning?.remove(this);
+    super.dispose();
+  }
+}
+
 class BottomInsetScope extends InheritedWidget {
   static const double dockedSearchHeight = 48;
   static const double dockedSearchMargin = 16;

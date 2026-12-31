@@ -222,6 +222,10 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
 
   // Impeller redraws a moving page in full each frame.
   final _motionSnapshot = SnapshotController();
+
+  // Clipping a whole page to the card's corners is the dearest part of moving
+  // it, so a leaving page takes them into its snapshot, once.
+  final _snapshotHoldsCard = ValueNotifier(false);
   SheetCover? _sheetCover;
   var _glass = false;
   var _touched = false;
@@ -231,17 +235,23 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     final animation = this.animation!;
     final secondary = secondaryAnimation!;
     final dragged = navigator?.userGestureInProgress ?? false;
+    final leaving =
+        !_coveredByZoom.value &&
+        !recedesCovered &&
+        ((animation.status.isAnimating &&
+                (animation.status == AnimationStatus.reverse || dragged)) ||
+            _isDragBackActive);
+    if (leaving != _snapshotHoldsCard.value) {
+      _snapshotHoldsCard.value = leaving;
+      _motionSnapshot.allowSnapshotting = false;
+    }
     _motionSnapshot.allowSnapshotting =
+        leaving ||
         (_sheetCover?.snapshotsPage(glass: _glass, touched: _touched) ??
             false) ||
         (_coveredByZoom.value
             ? animation.isCompleted && secondary.isAnimating && !_touched
-            : (secondary.status == AnimationStatus.forward && !dragged) ||
-                  (!recedesCovered &&
-                      ((animation.status.isAnimating &&
-                              (animation.status == AnimationStatus.reverse ||
-                                  dragged)) ||
-                          _isDragBackActive)));
+            : secondary.status == AnimationStatus.forward && !dragged);
   }
 
   void retakeSnapshot() {
@@ -252,9 +262,31 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     _updateMotionSnapshot();
   }
 
+  LiquidGlassMotion? _glassMotion;
+
+  void _updateGlassMotion() {
+    final moving =
+        animation!.isAnimating ||
+        secondaryAnimation!.isAnimating ||
+        _isDragBackActive;
+    if (moving == (_glassMotion != null)) {
+      return;
+    }
+    if (moving) {
+      final context = navigator?.context;
+      _glassMotion = context == null
+          ? null
+          : (LiquidGlassHost.motionOf(context)?..start(this));
+    } else {
+      _glassMotion?.stop(this);
+      _glassMotion = null;
+    }
+  }
+
   void _handleStatus(AnimationStatus _) {
     _touched = false;
     updateBarItems();
+    _updateGlassMotion();
     _updateMotionSnapshot();
   }
 
@@ -270,6 +302,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
 
   void _handleUserGesture() {
     updateBarItems();
+    _updateGlassMotion();
     _updateMotionSnapshot();
   }
 
@@ -347,6 +380,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
 
   @override
   void dispose() {
+    _glassMotion?.stop(this);
     animation!
       ..removeListener(updateBarItems)
       ..removeStatusListener(_handleStatus);
@@ -364,6 +398,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     _coveredByOpaque.dispose();
     _barItems.dispose();
     _motionSnapshot.dispose();
+    _snapshotHoldsCard.dispose();
     super.dispose();
   }
 
@@ -376,9 +411,14 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
       controller: _motionSnapshot,
       mode: SnapshotMode.permissive,
       autoresize: true,
-      child: LiquidGlassHost(
-        enabled: LiquidGlassScope.of(context),
-        child: child,
+      child: _CardFace(
+        shown: _snapshotHoldsCard,
+        radius: cardRadiusOf(context),
+        surface: SurfaceLevel.page.colorOf(ColorScheme.of(context)),
+        child: LiquidGlassHost(
+          enabled: LiquidGlassScope.of(context),
+          child: child,
+        ),
       ),
     );
   }
@@ -464,6 +504,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
       settledFill: Colors.transparent,
       receding: _coveredByZoom,
       coveredByOpaque: _coveredByOpaque,
+      drawnByChild: _snapshotHoldsCard,
       glass: LiquidGlassScope.of(context),
       child: _snapshotWhileMoving(context, child),
     );
@@ -487,6 +528,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
       ),
       receding: _coveredByZoom,
       coveredByOpaque: _coveredByOpaque,
+      drawnByChild: _snapshotHoldsCard,
       glass: LiquidGlassScope.of(context),
       child: _snapshotWhileMoving(context, child),
     );
@@ -520,6 +562,72 @@ const _superellipseReach = 1.85;
 // Extra width past the covering edge for glass blur kernels on covered pages.
 const _glassBlurMargin = 56.0;
 
+/// The surface and corners of a page's card, for its snapshot to hold.
+class _CardFace extends SingleChildRenderObjectWidget {
+  const _CardFace({
+    required this.shown,
+    required this.radius,
+    required this.surface,
+    super.child,
+  });
+
+  final ValueListenable<bool> shown;
+  final BorderRadius radius;
+  final Color surface;
+
+  @override
+  _RenderCardFace createRenderObject(BuildContext context) =>
+      _RenderCardFace(shown, radius, surface);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCardFace renderObject) {
+    if (renderObject.radius == radius && renderObject.surface == surface) {
+      return;
+    }
+    renderObject
+      ..radius = radius
+      ..surface = surface
+      ..markNeedsPaint();
+  }
+}
+
+class _RenderCardFace extends RenderProxyBox {
+  _RenderCardFace(this.shown, this.radius, this.surface);
+
+  // The snapshot is retaken as it changes, which paints this again.
+  final ValueListenable<bool> shown;
+  BorderRadius radius;
+  Color surface;
+  final _clipLayer = LayerHandle<ClipRSuperellipseLayer>();
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!shown.value) {
+      _clipLayer.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final card = Offset.zero & size;
+    _clipLayer.layer = context.pushClipRSuperellipse(
+      needsCompositing,
+      offset,
+      card,
+      radius.toRSuperellipse(card),
+      (context, offset) {
+        context.canvas.drawRect(offset & size, Paint()..color = surface);
+        super.paint(context, offset);
+      },
+      oldLayer: _clipLayer.layer,
+    );
+  }
+
+  @override
+  void dispose() {
+    _clipLayer.layer = null;
+    super.dispose();
+  }
+}
+
 /// Moves the page by painting alone, so it is neither rebuilt nor laid out
 /// again while it moves.
 class _CardTransition extends SingleChildRenderObjectWidget {
@@ -532,6 +640,7 @@ class _CardTransition extends SingleChildRenderObjectWidget {
     required this.settledFill,
     required this.receding,
     required this.coveredByOpaque,
+    required this.drawnByChild,
     required this.glass,
     super.child,
   });
@@ -546,6 +655,9 @@ class _CardTransition extends SingleChildRenderObjectWidget {
   final Color settledFill;
   final ValueListenable<bool> receding;
   final ValueListenable<bool> coveredByOpaque;
+
+  /// Whether the child holds the card's surface and corners.
+  final ValueListenable<bool> drawnByChild;
   final bool glass;
 
   @override
@@ -560,6 +672,7 @@ class _CardTransition extends SingleChildRenderObjectWidget {
       settledFill: settledFill,
       receding: receding,
       coveredByOpaque: coveredByOpaque,
+      drawnByChild: drawnByChild,
       glass: glass,
       surface: SurfaceLevel.page.colorOf(colorScheme),
       backdrop: colorScheme.surfaceContainerLowest,
@@ -603,6 +716,7 @@ class _RenderCardTransition extends RenderProxyBox {
     required Color settledFill,
     required ValueListenable<bool> receding,
     required ValueListenable<bool> coveredByOpaque,
+    required this.drawnByChild,
     required bool glass,
     required Color surface,
     required Color backdrop,
@@ -723,6 +837,8 @@ class _RenderCardTransition extends RenderProxyBox {
     _coveredByOpaque = value;
     markNeedsPaint();
   }
+
+  final ValueListenable<bool> drawnByChild;
 
   bool _glass;
   set glass(bool value) {
@@ -1015,11 +1131,19 @@ class _RenderCardTransition extends RenderProxyBox {
 
       // iOS shrinks the content of a page under a zoom but keeps its
       // background, so a receding page has no corners of its own.
-      if (_radius == BorderRadius.zero ||
+      if (drawnByChild.value) {
+        _clipLayer.layer = null;
+        _transformLayer.layer = null;
+        context.paintChild(child, offset + card.topLeft);
+      } else if (_radius == BorderRadius.zero ||
           (recedes && _animation.isCompleted) ||
           insideInterior) {
         _clipLayer.layer = null;
         paintCard(context, offset);
+      } else if (covered > 0 && _animation.isCompleted) {
+        _clipLayer.layer = null;
+        paintCard(context, offset);
+        _paintCorners(context.canvas, offset + card.topLeft);
       } else {
         _clipLayer.layer = context.pushClipRSuperellipse(
           needsCompositing,
@@ -1086,44 +1210,61 @@ class _RenderCardTransition extends RenderProxyBox {
     );
   }
 
-  /// Only the uncovered strip and corners take the backdrop; each piece reaches
-  /// a pixel under the card so its antialiased edge stays off the root.
+  /// Only the uncovered strips take the backdrop; each reaches a pixel under
+  /// the card so its antialiased edge stays off the root.
   void _paintBesideCard(Canvas canvas, Rect screen, Rect card) {
     final paint = Paint()..color = _backdrop;
-    final radius = _radius;
     for (final rect in [
       Rect.fromLTRB(screen.left, screen.top, card.left + 1, screen.bottom),
       Rect.fromLTRB(card.right - 1, screen.top, screen.right, screen.bottom),
-      Rect.fromLTWH(
-        card.left,
-        card.top,
-        radius.topLeft.x + 1,
-        radius.topLeft.y + 1,
-      ),
-      Rect.fromLTRB(
-        card.right - radius.topRight.x - 1,
-        card.top,
-        card.right,
-        card.top + radius.topRight.y + 1,
-      ),
-      Rect.fromLTRB(
-        card.left,
-        card.bottom - radius.bottomLeft.y - 1,
-        card.left + radius.bottomLeft.x + 1,
-        card.bottom,
-      ),
-      Rect.fromLTRB(
-        card.right - radius.bottomRight.x - 1,
-        card.bottom - radius.bottomRight.y - 1,
-        card.right,
-        card.bottom,
-      ),
     ]) {
       final visible = rect.intersect(screen);
       if (!visible.isEmpty) {
         canvas.drawRect(visible, paint);
       }
     }
+  }
+
+  ({Size size, BorderRadius radius, List<Path> paths})? _corners;
+
+  /// Rounds a covered card by laying the plain backdrop over its corners, which
+  /// spares a clip of the whole page.
+  void _paintCorners(Canvas canvas, Offset offset) {
+    var corners = _corners;
+    if (corners == null || corners.size != size || corners.radius != _radius) {
+      final page = Offset.zero & size;
+      final card = Path()..addRSuperellipse(_radius.toRSuperellipse(page));
+      corners = _corners = (
+        size: size,
+        radius: _radius,
+        paths: [
+          for (final (radius, corner) in [
+            (_radius.topLeft, Alignment.topLeft),
+            (_radius.topRight, Alignment.topRight),
+            (_radius.bottomLeft, Alignment.bottomLeft),
+            (_radius.bottomRight, Alignment.bottomRight),
+          ])
+            Path.combine(
+              PathOperation.difference,
+              Path()..addRect(
+                corner.inscribe(
+                  Size(radius.x, radius.y) * _superellipseReach,
+                  page,
+                ),
+              ),
+              card,
+            ),
+        ],
+      );
+    }
+    final paint = Paint()..color = _backdrop;
+    canvas
+      ..save()
+      ..translate(offset.dx, offset.dy);
+    for (final path in corners.paths) {
+      canvas.drawPath(path, paint);
+    }
+    canvas.restore();
   }
 
   @override

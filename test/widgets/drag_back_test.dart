@@ -1070,7 +1070,7 @@ void main() {
       } else {
         expect(rect.right, size.width);
       }
-      expect(rsuperClips(), 1);
+      expect(rsuperClips(), 0);
 
       await gesture.up();
       await tester.pumpAndSettle();

@@ -279,7 +279,10 @@ class _RefreshIndicator extends StatefulWidget {
 }
 
 class _RefreshIndicatorState extends State<_RefreshIndicator>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, ProgressMixin {
+  @override
+  bool get turns => widget.held;
+
   late final _motion = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 320),
@@ -296,6 +299,7 @@ class _RefreshIndicatorState extends State<_RefreshIndicator>
     super.didUpdateWidget(oldWidget);
     if (widget.held != oldWidget.held || widget.armed != oldWidget.armed) {
       _animate();
+      updateTurning();
     }
   }
 
