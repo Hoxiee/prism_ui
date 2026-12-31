@@ -69,15 +69,8 @@ class Morph {
     Cubic? lastCubic;
 
     for (var i = 0; i < _morphMatch.length; i++) {
-      final cubic = Cubic._raw(
-        List<double>.generate(8, (j) {
-          return lerp(
-            _morphMatch[i].$1.points[j],
-            _morphMatch[i].$2.points[j],
-            progress,
-          );
-        }),
-      );
+      final (from, to) = _morphMatch[i];
+      final cubic = _MutableCubic()..interpolate(from, to, progress);
 
       firstCubic ??= cubic;
       if (lastCubic != null) {

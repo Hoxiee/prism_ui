@@ -1058,7 +1058,7 @@ class _TextFieldState extends State<TextField>
     if (decoration.counter != null || decoration.counterText != null) {
       return decoration;
     }
-    final currentLength = _currentLength;
+    late final currentLength = _currentLength;
     final builder = widget.buildCounter;
     if (builder != null) {
       final isFocused = _effectiveFocusNode.hasFocus;
@@ -1085,7 +1085,7 @@ class _TextFieldState extends State<TextField>
     final counterText = maxLength > 0
         ? '$currentLength/$maxLength'
         : '$currentLength';
-    if (_hasIntrinsicError) {
+    if (maxLength > 0 && currentLength > maxLength) {
       return decoration.copyWith(
         errorText: decoration.errorText ?? '',
         counterStyle:

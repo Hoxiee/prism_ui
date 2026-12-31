@@ -1505,16 +1505,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     if (!_dragging || pressed == null) {
       return;
     }
-    final extent = _layout.pitchAt(_lens.target);
     final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
     final lead =
-        velocityX /
-        extent *
+        velocityX *
         direction *
         _flingProjection.inMicroseconds /
         Duration.microsecondsPerSecond;
-    final index = (_lens.target + lead)
-        .round()
+    final index = _layout
+        .indexAt(_layout.centerAt(_lens.target) + lead)
         .clamp(pressed - 1, pressed + 1)
         .clamp(0, _lastIndex);
     if (index != pressed) {

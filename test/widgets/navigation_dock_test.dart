@@ -59,4 +59,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected, [1]);
   });
+
+  testWidgets('a drag held still within a wide destination stays on it, past '
+      'the midpoint to a narrow one', (tester) async {
+    const labels = ['Dashboard', 'Apps', 'Requests', 'Profiles', 'Tools'];
+    final selected = <int>[];
+    await tester.pumpWidget(
+      TestApp(
+        child: Center(
+          child: SizedBox(
+            width: 360,
+            height: 62,
+            child: FloatingNavigationBar(
+              destinations: [
+                for (final label in labels)
+                  NavigationDockDestination(glyph: Glyphs.close, label: label),
+              ],
+              selectedIndex: 4,
+              onSelected: selected.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(find.byType(FloatingNavigationBar));
+    final lenses = NavigationDock.restingLensesOf(bar.width, [
+      for (final label in labels) label.length * 10.0,
+    ]);
+    final (wide, narrow) = (lenses[0], lenses[1]);
+    final edge = (wide.start + wide.width + narrow.start) / 2;
+    final midpoint =
+        (wide.start + wide.width / 2 + narrow.start + narrow.width / 2) / 2;
+    expect(edge - midpoint, greaterThan(2));
+
+    final drag = await tester.startGesture(
+      Offset(bar.left + wide.start + wide.width / 2, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    for (var step = 1; step <= 20; step++) {
+      final from = wide.start + wide.width / 2;
+      await drag.moveTo(
+        Offset(bar.left + from + (edge - 1 - from) * step / 20, bar.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(selected, [0]);
+  });
 }

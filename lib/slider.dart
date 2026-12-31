@@ -116,9 +116,11 @@ class _SliderState extends State<Slider> with SingleTickerProviderStateMixin {
     }
   }
 
-  void _start(Offset local, Size size, double inset) {
-    _activation.forward();
-    _set(_normalizedAt(local, size, inset));
+  /// A press that turned into something else, such as a scroll, sets nothing.
+  void _giveUp() {
+    if (_dragValue == null) {
+      _activation.reverse();
+    }
   }
 
   void _end() {
@@ -186,26 +188,31 @@ class _SliderState extends State<Slider> with SingleTickerProviderStateMixin {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final size = constraints.biggest;
-                final inset = shape.thumbInset;
+                void setAt(Offset local) =>
+                    _set(_normalizedAt(local, size, shape.thumbInset));
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   excludeFromSemantics: true,
                   dragStartBehavior: DragStartBehavior.down,
                   onHorizontalDragStart: _enabled
-                      ? (details) => _start(details.localPosition, size, inset)
+                      ? (details) {
+                          _activation.forward();
+                          setAt(details.localPosition);
+                        }
                       : null,
                   onHorizontalDragUpdate: _enabled
-                      ? (details) => _set(
-                          _normalizedAt(details.localPosition, size, inset),
-                        )
+                      ? (details) => setAt(details.localPosition)
                       : null,
                   onHorizontalDragEnd: _enabled ? (_) => _end() : null,
-                  onHorizontalDragCancel: _enabled ? _end : null,
-                  onTapDown: _enabled
-                      ? (details) => _start(details.localPosition, size, inset)
+                  onHorizontalDragCancel: _enabled ? _giveUp : null,
+                  onTapDown: _enabled ? (_) => _activation.forward() : null,
+                  onTapUp: _enabled
+                      ? (details) {
+                          setAt(details.localPosition);
+                          _end();
+                        }
                       : null,
-                  onTapUp: _enabled ? (_) => _end() : null,
-                  onTapCancel: _enabled ? _end : null,
+                  onTapCancel: _enabled ? _giveUp : null,
                   child: RepaintBoundary(
                     child: CustomPaint(
                       size: size,

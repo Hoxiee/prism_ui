@@ -320,7 +320,6 @@ class _EditMenuState extends State<_EditMenu>
                   child: PressRegion(
                     onTap: _unfold.forward,
                     canRequestFocus: false,
-                    excludeFromSemantics: true,
                     shape: AppShape.circle,
                     fill: colorScheme.onSurface.withValues(alpha: 0.05),
                     overlay: _pressOverlay(context),

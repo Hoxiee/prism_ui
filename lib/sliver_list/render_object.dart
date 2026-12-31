@@ -94,15 +94,15 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
 
   @override
   double? childScrollOffset(covariant RenderObject child) {
+    final offsetToRevealContext = OffsetToRevealContext.current();
+    if (offsetToRevealContext == null) {
+      return super.childScrollOffset(child);
+    }
+
     for (var c = firstChild; c != null; c = childAfter(c)) {
       if (child == c) {
         return super.childScrollOffset(child);
       }
-    }
-
-    final offsetToRevealContext = OffsetToRevealContext.current();
-    if (offsetToRevealContext == null) {
-      return super.childScrollOffset(child);
     }
 
     final index = indexOf(child as RenderBox);

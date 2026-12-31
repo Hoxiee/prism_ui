@@ -5,7 +5,7 @@ import 'package:prism_ui/list_text.dart';
 import 'package:prism_ui/metrics.dart';
 import 'package:prism_ui/typography.dart';
 
-typedef _TextMeasureKey = (String?, TextStyle?, int?, TextDirection?, double?);
+typedef _TextMeasureKey = (String?, TextStyle?, int?, TextDirection?);
 
 class Measure {
   static const _textMeasureCacheLimit = 512;
@@ -17,55 +17,28 @@ class Measure {
   Measure.of(this.context, double textScaleFactor)
     : _textScaler = TextScaler.linear(textScaleFactor);
 
-  TextPainter _computeText(Text text, {double? maxWidth}) {
-    return TextPainter(
+  Size computeTextSize(Text text) {
+    final key = (text.data, text.style, text.maxLines, text.textDirection);
+    if (_textSizeCache[key] case final size?) {
+      return size;
+    }
+    if (_textSizeCache.length >= _textMeasureCacheLimit) {
+      _textSizeCache.clear();
+    }
+    final painter = TextPainter(
       text: TextSpan(text: text.data, style: text.style),
       maxLines: text.maxLines,
       textScaler: _textScaler,
       ellipsis: '...',
       locale: Localizations.localeOf(context),
       textDirection: text.textDirection ?? TextDirection.ltr,
-    )..layout(maxWidth: maxWidth ?? double.infinity);
-  }
-
-  R _measuring<R>(
-    Text text,
-    double? maxWidth,
-    R Function(TextPainter painter) read,
-  ) {
-    final textPainter = _computeText(text, maxWidth: maxWidth);
-    try {
-      return read(textPainter);
-    } finally {
-      textPainter.dispose();
-    }
-  }
-
-  _TextMeasureKey _measureKey(Text text, double? maxWidth) {
-    return (text.data, text.style, text.maxLines, text.textDirection, maxWidth);
-  }
-
-  R _cached<R extends Object>(
-    Map<_TextMeasureKey, R> cache,
-    _TextMeasureKey key,
-    R Function() compute,
-  ) {
-    final cachedValue = cache[key];
-    if (cachedValue != null) {
-      return cachedValue;
-    }
-    if (cache.length >= _textMeasureCacheLimit) {
-      cache.clear();
-    }
-    return cache[key] = compute();
-  }
-
-  Size computeTextSize(Text text) {
-    return _cached(
-      _textSizeCache,
-      _measureKey(text, null),
-      () => _measuring(text, null, (painter) => painter.size),
     );
+    try {
+      painter.layout();
+      return _textSizeCache[key] = painter.size;
+    } finally {
+      painter.dispose();
+    }
   }
 
   final Map<AppTextStyle, double> _textHeights = {};
