@@ -1392,7 +1392,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   @override
   void dispose() {
     widget.position?.removeListener(_syncPosition);
-    _glassMotion?.stop(this);
     for (final effect in _effects.values) {
       effect.parallax.dispose();
       effect.reveal.dispose();
@@ -1544,7 +1543,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     if (lifted != _lifted) {
       setState(() => _lifted = lifted);
       if (!lifted) _syncPosition();
-      _holdGlass();
     }
   }
 
