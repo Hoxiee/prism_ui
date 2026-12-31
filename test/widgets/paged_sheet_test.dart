@@ -180,7 +180,7 @@ void main() {
     await tester.pumpWidget(
       HostApp(
         home: SheetProvider(
-          type: SheetType.bottomSheet,
+          type: SheetType.formSheet,
           child: Center(
             child: SizedBox(
               width: 400,

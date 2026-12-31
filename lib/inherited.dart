@@ -223,12 +223,10 @@ class SheetProvider<T> extends InheritedWidget {
 /// How far a sheet's content hangs below the screen at its current detent.
 class SheetOverhangScope extends InheritedWidget {
   final ValueListenable<double> overhang;
-  final bool fitsContent;
 
   const SheetOverhangScope({
     super.key,
     required this.overhang,
-    this.fitsContent = false,
     required super.child,
   });
 
@@ -238,15 +236,9 @@ class SheetOverhangScope extends InheritedWidget {
         ?.overhang;
   }
 
-  static bool fillsDetentOf(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<SheetOverhangScope>();
-    return scope != null && !scope.fitsContent;
-  }
-
   @override
   bool updateShouldNotify(SheetOverhangScope oldWidget) =>
-      overhang != oldWidget.overhang || fitsContent != oldWidget.fitsContent;
+      overhang != oldWidget.overhang;
 }
 
 /// Resolves once the content has closed the sheet or decided to keep it.

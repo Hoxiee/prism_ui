@@ -69,7 +69,7 @@ class PagedSheetRoute<T> extends PageRoute<T>
   @override
   Color settledFillOf(Color surface) => Colors.transparent;
 
-  // The sheet resizes with a push, so an item lifted to hold still would drift
+  // A form card resizes with a push, so an item lifted to hold still would drift
   // off its slot; the items ride the page with no motion of their own.
   @override
   BarItemsMotion computeBarItems() =>
@@ -107,7 +107,6 @@ class PagedSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = SheetProvider.of(context)?.type;
-    final pages = NavigatorResizable(child: child);
     return Surface(
       color: _sheetColorOf(context),
       shape: type == SheetType.bottomSheet
@@ -119,7 +118,7 @@ class PagedSheet extends StatelessWidget {
       child: type == SheetType.bottomSheet
           ? Stack(
               children: [
-                pages,
+                child,
                 const Positioned(
                   top: 0,
                   left: 0,
@@ -133,7 +132,7 @@ class PagedSheet extends StatelessWidget {
                 ),
               ],
             )
-          : pages,
+          : NavigatorResizable(child: child),
     );
   }
 }

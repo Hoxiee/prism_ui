@@ -148,7 +148,6 @@ Future<T?> _showBottomSheet<T>(
     SnapSheetRoute<T>(
       builder: (_, _) => Builder(builder: builder),
       detents: props.detents,
-      fitsContent: true,
       sheetBarrierColor: context.colorScheme.modalScrim,
       barrierLabel: UiLocalizations.of(context).close,
     ),
@@ -205,8 +204,8 @@ Future<T?>? _pushSheetPage<T>(BuildContext context, WidgetBuilder builder) =>
     ? Navigator.of(context).push(PagedSheetRoute<T>(builder: builder))
     : null;
 
-/// Opened from a sheet, moves in as that sheet's next page, which the sheet
-/// sizes itself to; elsewhere, pushes [page] as a page of its own.
+/// Opened from a sheet, moves in as that sheet's next page; elsewhere, pushes
+/// [page] as a page of its own.
 Future<T?> pushNestedPage<T>(BuildContext context, Widget page) =>
     _pushSheetPage<T>(context, (_) => page) ??
     BaseNavigator.push<T>(context, page);

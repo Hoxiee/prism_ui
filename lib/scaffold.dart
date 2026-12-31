@@ -87,9 +87,7 @@ class PrismScaffold extends StatelessWidget {
     final surface = ScaffoldSurface.of(context);
     final isCompact = surface.isCompact;
     final bottomInset = BottomInsetScope.of(context);
-    // A detent sheet fills the height its detent gives it and clips its own
-    // corners; any other bottom sheet sizes to its content and brings both.
-    final hugsContent = isCompact && !SheetOverhangScope.fillsDetentOf(context);
+    final hugsContent = surface.provider?.type == SheetType.formSheet;
     // The page's bar floats over its body, which finds the bar's height in
     // its MediaQuery top padding.
     final barFloats = !isCompact;
@@ -203,16 +201,10 @@ class PrismScaffold extends StatelessWidget {
         body: footed,
       );
     }
-    final hugging = Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [Flexible(child: footed)],
     );
-    return surface.hasDragHandle
-        ? ClipRSuperellipse(
-            borderRadius: bottomSheetRadiusOf(context),
-            child: hugging,
-          )
-        : hugging;
   }
 }
 

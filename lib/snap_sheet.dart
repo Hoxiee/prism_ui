@@ -63,14 +63,11 @@ class SnapSheetRoute<T> extends PopupRoute<T>
     required this.sheetBarrierColor,
     required this.barrierLabel,
     this.detents = snapSheetDetents,
-    this.fitsContent = false,
   });
 
   final SnapSheetBuilder builder;
   final Color sheetBarrierColor;
   final List<double> detents;
-
-  final bool fitsContent;
 
   @override
   final String barrierLabel;
@@ -360,7 +357,7 @@ class _Holding extends _Activity {
 }
 
 /// The sheet with the keyboard's part runs along the sheet spring to where
-/// [stop] rests without the keyboard once the pages' transition ends.
+/// [stop] rests without the keyboard.
 class _Gliding extends _Activity {
   _Gliding(this.stop, double from) {
     glide.begin(from);
@@ -385,15 +382,13 @@ class _Settling extends _Activity {
 /// moves the route's presentation, which the barrier follows too.
 class _SheetModel extends ChangeNotifier {
   _SheetModel({required this.route, required TickerProvider vsync})
-    : detents = route.detents,
-      fitsContent = route.fitsContent {
+    : detents = route.detents {
     _ticker = vsync.createTicker(_tick);
     route.animation!.addListener(_syncLift);
   }
 
   final SnapSheetRoute<dynamic> route;
   final List<double> detents;
-  final bool fitsContent;
 
   late final Ticker _ticker;
   Duration? _lastTick;
@@ -420,13 +415,7 @@ class _SheetModel extends ChangeNotifier {
   final corners = ValueNotifier(BorderRadius.zero);
   bool _cornersPending = false;
 
-  /// Infinite while the content fills the height it was laid out within.
-  double _fitHeight = double.infinity;
-  double _filledRoom = 0;
-  double? _measureRoom;
   double _contentRoom = 0;
-  double _contentLimit = 0;
-  double contentHeight = 0;
   _RenderSheetContent? _content;
 
   _Activity _current = const _Resting(0);
@@ -453,41 +442,23 @@ class _SheetModel extends ChangeNotifier {
   double get _peak => math.max(_available - stackedSheetPeek, 0.0);
 
   /// The tallest detent, lifted by the keyboard up to a peek below the top.
-  double get _top => _topFor(_keyboard);
-
-  double _topFor(double keyboard) {
+  double get _top {
     final peak = _peak;
     final tallest = detents.last * _available;
     final room = clampDouble(peak - tallest, 0, _peakEase);
-    return peak - _rounded(peak - tallest - keyboard, room);
+    return peak - _rounded(peak - tallest - _keyboard, room);
   }
 
-  /// A fit sheet follows its content up to each detent but never rests below
-  /// the shortest one; each keeps what it shows above the keyboard.
-  List<double> get _stops => _stopsFor(_fitHeight);
-
-  List<double> _stopsFor(double fit) {
-    final shortest = detents.first * _available;
+  /// Each detent keeps what it shows above the keyboard.
+  List<double> get _stops {
     final top = _top;
     return [
       for (final fraction in detents)
-        math.max(
-              _stopFor(fraction * _available, shortest, top, fit),
-              _keyboard,
-            ) -
-            _keyboard,
+        math.max(math.min(top - _keyboard, fraction * _available), 0),
     ];
   }
 
-  double _stopFor(double detent, double shortest, double top, double fit) {
-    final rest = clampDouble(fit, shortest, detent);
-    final blank = rest - math.min(fit, rest);
-    return math.min(top, rest + _rounded(_keyboard - blank, blank / 2));
-  }
-
   double get minHeight => _stops.first;
-
-  double get maxHeight => _stops.last;
 
   double get height => _heightIn(_stops);
 
@@ -558,8 +529,7 @@ class _SheetModel extends ChangeNotifier {
     return height >= stops.last - precisionErrorTolerance;
   }
 
-  /// A sheet at rest measures its content up to its detent, which finds the
-  /// content however it changes; a moving one lays it out at what it shows.
+  /// Answers the room the content is laid out in.
   double beginLayout(double available, double width, double keyboard) {
     _available = available;
     _width = width;
@@ -574,94 +544,7 @@ class _SheetModel extends ChangeNotifier {
       _Gliding(:final stop) => stops[stop],
       _ => _heightIn(stops),
     };
-    final measured = switch (_activity) {
-      _ when height >= stops.last - precisionErrorTolerance =>
-        detents.length - 1,
-      _Resting(:final stop) || _Gliding(:final stop) => stop,
-      _ => null,
-    };
-    // While the keyboard leaves, the pages are measured within the room the
-    // sheet ends with, without it, so the page they end on reports its full
-    // height from the first frame.
-    final above = leaving ? _topFor(0) : _top - _keyboard;
-    _contentRoom = measured == null || !fitsContent
-        ? math.max(height, stops.first)
-        : math.max(math.min(detents[measured] * available, above), height);
-    if (!fitsContent ||
-        !_isShortOfLimit ||
-        (leaving && _contentRoom > _contentLimit)) {
-      _contentLimit = _contentRoom;
-    }
-    return _contentLimit;
-  }
-
-  /// Short content lays out the same within its room and the limit it had.
-  bool get _isShortOfLimit =>
-      contentHeight <
-      math.min(_contentRoom, _contentLimit) - precisionErrorTolerance;
-
-  bool releaseLimit() {
-    if (_contentLimit == _contentRoom || _isShortOfLimit) {
-      return false;
-    }
-    _contentLimit = _contentRoom;
-    return true;
-  }
-
-  bool fitContent() {
-    final limit = _contentLimit;
-    final fills = contentHeight >= limit - precisionErrorTolerance;
-    final fit = !fills
-        ? contentHeight
-        : _fitHeight >= limit - precisionErrorTolerance
-        ? _fitHeight
-        : double.infinity;
-    return _refit(fit);
-  }
-
-  double get _tallestRoom =>
-      math.min(detents.last * _available, _top - _keyboard);
-
-  /// Content taller than the detent the sheet rests at is measured up to the
-  /// tallest one before the sheet moves, so a release lands where it ends.
-  void _measureBeforeMoving() {
-    final room = _tallestRoom;
-    if (!fitsContent ||
-        _fitHeight.isFinite ||
-        _contentLimit >= room - precisionErrorTolerance ||
-        _filledRoom >= room - precisionErrorTolerance) {
-      return;
-    }
-    _measureRoom = room;
-  }
-
-  void _measured(double natural, double room) {
-    final fills = natural >= room - precisionErrorTolerance;
-    _refit(fills ? double.infinity : natural);
-    if (fills) {
-      _filledRoom = room;
-    }
-  }
-
-  bool _refit(double fit) {
-    if (fit == _fitHeight) {
-      return false;
-    }
-    _filledRoom = 0;
-    final shown = height;
-    _fitHeight = fit;
-    _keepSettlingFrom(shown);
-    return true;
-  }
-
-  void _keepSettlingFrom(double shown) {
-    final activity = _activity;
-    if (activity is! _Settling) {
-      return;
-    }
-    final offset = shown - _stops[activity.stop];
-    final launch = _launch(-offset, activity.velocity, overshoots: true);
-    _activity = _Settling(activity.stop, offset, launch.velocity, launch.ratio);
+    return _contentRoom = math.max(height, stops.first);
   }
 
   bool get _dragged => switch (_activity) {
@@ -703,18 +586,13 @@ class _SheetModel extends ChangeNotifier {
     return nearest;
   }
 
-  /// Heads for the detent's rest once the pages' transition ends; it rests
-  /// there once the keyboard is down and the pages have stopped.
+  /// The sheet rests at its detent once the keyboard is down.
   void _glideOn(_Gliding gliding, List<double> stops, {required bool leaving}) {
-    final end = fitsContent ? departure?.destination : null;
-    final rest = end == null
-        ? stops[gliding.stop]
-        : _stopsFor(end)[gliding.stop];
-    final target = math.max(rest, stops.first) + _keyboard;
+    final target = stops[gliding.stop] + _keyboard;
     final glide = gliding.glide..at(target);
     if (!glide.isAt(target)) {
       _glideFrame();
-    } else if (!leaving && end == null) {
+    } else if (!leaving) {
       _activity = _Resting(gliding.stop);
     }
   }
@@ -809,9 +687,6 @@ class _SheetModel extends ChangeNotifier {
               _stretchExtent(stops.last),
             ),
           );
-    if (dragged) {
-      _measureBeforeMoving();
-    }
     return true;
   }
 
@@ -986,7 +861,6 @@ class _SheetModel extends ChangeNotifier {
     }
     final launch = _launch(-offset, velocity, overshoots: true);
     _activity = _Settling(stop, offset, launch.velocity, launch.ratio);
-    _measureBeforeMoving();
     settling.value = true;
     if (!_ticker.isActive) {
       _lastTick = SchedulerBinding.instance.currentSystemFrameTimeStamp;
@@ -1129,17 +1003,11 @@ class _SnapSheetState extends State<_SnapSheet>
     final route = widget.route;
     final sheetColor = SurfaceLevel.page.colorOf(context.colorScheme);
     final theme = Theme.of(context);
-    Widget content = KeyboardDepartureScope(
-      departure: _departure,
+    final content = PrimaryScrollController(
+      controller: _scrollController,
+      automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
       child: route.builder(context, _scrollController),
     );
-    if (route.fitsContent) {
-      content = PrimaryScrollController(
-        controller: _scrollController,
-        automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
-        child: content,
-      );
-    }
     final sheet = Listener(
       onPointerDown: (_) => _model.fingerDown(),
       onPointerPanZoomStart: (_) => _model.fingerDown(),
@@ -1163,7 +1031,6 @@ class _SnapSheetState extends State<_SnapSheet>
                     corners: _model.corners,
                     child: SheetOverhangScope(
                       overhang: _model.lift,
-                      fitsContent: route.fitsContent,
                       child: SheetDismissScope(
                         handler: route._dismissHandler,
                         child: SheetScrollScope(
@@ -1401,46 +1268,17 @@ class _RenderSheetViewport extends RenderBox
 
   @override
   void performLayout() {
-    var limit = _model.beginLayout(size.height, size.width, _keyboard);
+    final room = _model.beginLayout(size.height, size.width, _keyboard);
     final content = _model._content;
-    // The limit reaches the content outside its constraints, which may not
+    // The room reaches the content outside its constraints, which may not
     // have changed.
-    if (content != null &&
-        (content._room != limit + _model.slackFor(limit) ||
-            _model._measureRoom != null)) {
+    if (content != null && content._room != room + _model.slackFor(room)) {
       invokeLayoutCallback<BoxConstraints>((_) => content.markNeedsLayout());
     }
-    var height = _model.height;
-    _layoutSheet(height);
-    if (content != null && _model.releaseLimit()) {
-      limit = _model._contentLimit;
-      invokeLayoutCallback<BoxConstraints>((_) => content.markNeedsLayout());
-      _layoutSheet(height);
-    }
-    // Within the limit only the sheet around the content needs a new layout.
-    if (_model.fitsContent) {
-      _model.fitContent();
-      final fitted = _model.height;
-      if (fitted != height && fitted <= limit) {
-        height = fitted;
-        _layoutSheet(height);
-      }
-    }
+    _shown = _model.height;
+    child?.layout(BoxConstraints.tight(size));
     _model.endLayout(_display);
     _model.route._below?._coverReach.value = _model.reach;
-  }
-
-  /// Never tight, so a change in the content's height reaches this layout.
-  void _layoutSheet(double height) {
-    _shown = height;
-    child?.layout(
-      BoxConstraints(
-        minWidth: size.width,
-        maxWidth: size.width,
-        maxHeight: size.height,
-      ),
-      parentUsesSize: true,
-    );
   }
 
   ({Matrix4 transform, double foot, double float}) get _placement {
@@ -1584,32 +1422,11 @@ class _RenderSheetContent extends RenderProxyBox {
 
   @override
   void performLayout() {
-    final width = constraints.maxWidth;
-    final limit = model._contentLimit;
-    final room = _room = limit + model.slackFor(limit);
-    final child = this.child;
-    if (child != null) {
-      final measureRoom = model._measureRoom;
-      if (measureRoom != null) {
-        model._measureRoom = null;
-        child.layout(
-          BoxConstraints(
-            minWidth: width,
-            maxWidth: width,
-            maxHeight: measureRoom,
-          ),
-          parentUsesSize: true,
-        );
-        model._measured(child.size.height, measureRoom);
-      }
-      child.layout(
-        model.fitsContent
-            ? BoxConstraints(minWidth: width, maxWidth: width, maxHeight: room)
-            : BoxConstraints(maxWidth: width, minHeight: room, maxHeight: room),
-        parentUsesSize: true,
-      );
-      model.contentHeight = child.size.height;
-    }
+    final room = model._contentRoom;
+    final height = _room = room + model.slackFor(room);
+    child?.layout(
+      BoxConstraints.tightFor(width: constraints.maxWidth, height: height),
+    );
     size = constraints.biggest;
   }
 }

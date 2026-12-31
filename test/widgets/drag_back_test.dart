@@ -488,7 +488,7 @@ void main() {
     await tester.pumpWidget(
       HostApp(
         home: SheetProvider(
-          type: SheetType.bottomSheet,
+          type: SheetType.formSheet,
           child: Align(
             alignment: Alignment.bottomCenter,
             child: PagedSheet(
