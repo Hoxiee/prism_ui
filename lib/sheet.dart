@@ -59,16 +59,20 @@ const _sheetCorner = 38.0;
 const sheetFloatInset = 8.0;
 
 /// A foot rounder than a square display's corners would show beside it;
-/// where the platform reports no corners, a floating foot matches the top.
+/// where the platform reports no corners, a floating foot matches the top. iOS
+/// never reports them, and cuts the foot of a docked sheet itself.
 BorderRadius floatingSheetRadius(BorderRadius? display, double float) {
   final corners = display ?? BorderRadius.zero;
+  final unreported = defaultTargetPlatform == TargetPlatform.iOS
+      ? _sheetCorner
+      : AppCorner.xxl;
   Radius top(Radius corner) => Radius.circular(
-    corner.x > 0 ? math.min(corner.x, _sheetCorner) : AppCorner.xxl,
+    corner.x > 0 ? math.min(corner.x, _sheetCorner) : unreported,
   );
   Radius foot(Radius corner) => Radius.circular(
     lerpDouble(
       math.min(corner.x, _sheetCorner),
-      corner.x > 0 ? _sheetCorner : AppCorner.xxl,
+      corner.x > 0 ? _sheetCorner : unreported,
       float,
     )!,
   );

@@ -12,6 +12,14 @@ BorderRadius listItemRadiusOf(ItemPosition? position) {
   );
 }
 
+/// What [trailing] keeps clear past what it draws, which a row takes off its
+/// padding so that the drawing meets the margin.
+double trailingInsetOf(Widget? trailing) => switch (trailing) {
+  Switch() => Switch.edgeInset,
+  Checkbox() => Checkbox.edgeInset,
+  _ => 0,
+};
+
 class DecorationListItem extends StatefulWidget {
   final Widget title;
   final Widget? subtitle;
@@ -109,7 +117,7 @@ class _DecorationListItemState extends State<DecorationListItem> {
                   start: insets.leading,
                   end: widget.trailing == null
                       ? insets.leading
-                      : insets.trailing,
+                      : insets.trailing - trailingInsetOf(widget.trailing),
                 ),
             title: _ListRowSeparatorStart(child: widget.title),
             subtitle: widget.subtitle,
@@ -212,10 +220,6 @@ class SelectedDecorationListItem extends StatelessWidget {
     return DecorationListItem(
       title: title,
       minVerticalPadding: minVerticalPadding,
-      contentPadding: EdgeInsetsDirectional.only(
-        start: context.listInsets.leading,
-        end: context.listInsets.trailing - Checkbox.edgeInset,
-      ),
       isSelected: isSelected,
       invalid: invalid,
       leading: leading,

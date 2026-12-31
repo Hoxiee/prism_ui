@@ -41,7 +41,7 @@ class ListLeadingStyle extends InheritedWidget {
 }
 
 class _ItemLineIcon extends GlyphIcon {
-  const _ItemLineIcon(super.glyph, {super.key}) : super(size: 22, fill: 0);
+  const _ItemLineIcon(super.glyph, {super.key}) : super(size: 24, fill: 0);
 
   @override
   ListLeadingFit leadingFitIn(BuildContext context) =>

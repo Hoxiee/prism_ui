@@ -194,6 +194,50 @@ void main() {
     expect(footerOf('last').bottom, tester.getRect(find.text('last')).bottom);
   });
 
+  testWidgets('a switch and a checkbox that end a row are drawn as far from '
+      'its edge as a value is', (tester) async {
+    tester.view.physicalSize = const Size(402, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const value = Text('value');
+    final toggle = Switch(value: true, onChanged: (_) {});
+    final check = Checkbox(value: true, onChanged: (_) {});
+    await tester.pumpWidget(
+      TestApp(
+        child: HostScaffold(
+          body: Column(
+            children: [
+              for (final trailing in [value, toggle, check])
+                DecorationListItem(
+                  title: const Text('title'),
+                  trailing: trailing,
+                ),
+              SelectedDecorationListItem(
+                isSelected: true,
+                title: const Text('selected'),
+                onSelected: () {},
+                onPressed: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    double marginOf(Finder end) =>
+        tester.getRect(find.byType(DecorationListItem).first).right -
+        tester.getRect(end).right;
+    expect(marginOf(find.byWidget(value)), 20);
+    expect(marginOf(find.byWidget(toggle)) + Switch.edgeInset, 20);
+    expect(find.byType(Checkbox), findsNWidgets(2));
+    for (var index = 0; index < 2; index++) {
+      expect(
+        marginOf(find.byType(Checkbox).at(index)) + Checkbox.edgeInset,
+        20,
+      );
+    }
+  });
+
   testWidgets('a decorated row sets its sides at the top when asked', (
     tester,
   ) async {

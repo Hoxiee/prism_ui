@@ -302,7 +302,7 @@ void main() {
     ) async {
       const plain = GlyphIcon(Glyphs.check, key: Key('glyph'));
       for (final custom in const [
-        GlyphIcon(Glyphs.check, size: 22),
+        GlyphIcon(Glyphs.check, size: 24),
         GlyphIcon(Glyphs.check, fill: 1),
         GlyphIcon(Glyphs.check, color: Color(0xFF000000)),
         SizedBox.square(dimension: 24),
@@ -317,11 +317,8 @@ void main() {
       }
       await pumpGlyphRow(tester, leading: plain, useItemIcon: true);
       final box = tester.getRect(find.byKey(plain.key!));
-      expect(box.size, const Size.square(22));
-      expect(
-        tester.getTopLeft(find.text('title')).dx - box.right + 2.25 * 22 / 24,
-        14,
-      );
+      expect(box.size, const Size.square(24));
+      expect(tester.getTopLeft(find.text('title')).dx - box.right + 2.25, 14);
     });
 
     testWidgets('stays a line icon without a style', (tester) async {
