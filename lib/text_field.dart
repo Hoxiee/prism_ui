@@ -1210,6 +1210,7 @@ class _TextFieldState extends State<TextField>
           scrollbars: widget.maxLines != 1,
           overscroll: false,
           dragDevices: _fieldDragDevices,
+          physics: const ScrollBehavior().getScrollPhysics(context),
         ),
       ),
     );

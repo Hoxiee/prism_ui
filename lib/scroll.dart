@@ -199,6 +199,7 @@ class _AppScrollbarState extends RawScrollbarState<_AppScrollbar> {
   Offset? _scrubOrigin;
   Offset? _scrubLast;
   Offset? _scrubPosition;
+  var _scrubThumbStart = 0.0;
   var _scrubRate = 1.0;
   ScrubbableScrollPosition? _scrubbed;
 
@@ -334,6 +335,7 @@ class _AppScrollbarState extends RawScrollbarState<_AppScrollbar> {
     _scrubOrigin = localPosition;
     _scrubLast = localPosition;
     _scrubPosition = localPosition;
+    _scrubThumbStart = scrollbarPainter.getThumbScrollOffset();
     _scrubRate = 1.0;
     _syncEmphasis();
     if (isTouchPlatform(defaultTargetPlatform)) {
@@ -379,7 +381,34 @@ class _AppScrollbarState extends RawScrollbarState<_AppScrollbar> {
       _scrubRate = rate;
       widget.onScrub?.call(rate);
     }
-    super.handleThumbPressUpdate(next);
+    super.handleThumbPressUpdate(_onTrack(next, origin));
+  }
+
+  /// [pointer], short of where it would push the thumb off its track. A list
+  /// that bounces takes that push for a pull past its end, screens long.
+  Offset _onTrack(Offset pointer, Offset origin) {
+    final controller =
+        widget.controller ?? PrimaryScrollController.maybeOf(context);
+    final position = controller!.position;
+    final scrollPerPixel = scrollbarPainter.getTrackToScroll(1);
+    if (!scrollPerPixel.isFinite || scrollPerPixel <= 0) {
+      return pointer;
+    }
+    final travel =
+        (position.maxScrollExtent - position.minScrollExtent) / scrollPerPixel;
+    final sign = axisDirectionIsReversed(position.axisDirection) ? -1 : 1;
+    final moved = switch (position.axis) {
+      Axis.vertical => pointer.dy - origin.dy,
+      Axis.horizontal => pointer.dx - origin.dx,
+    };
+    final thumb = _scrubThumbStart + sign * moved;
+    final excess = sign * (thumb - clampDouble(thumb, 0, travel));
+    // The base class skips a pointer that has not moved, and would miss an end
+    // that moves as rows are measured, so the excess goes to the other axis.
+    return switch (position.axis) {
+      Axis.vertical => pointer + Offset(excess, -excess),
+      Axis.horizontal => pointer + Offset(-excess, excess),
+    };
   }
 
   @override
@@ -757,7 +786,10 @@ class _ScrollToEndBoxState extends State<ScrollToEndBox> {
       return false;
     }
     if (notification is UserScrollNotification) {
-      if (notification.direction == ScrollDirection.forward) {
+      final metrics = notification.metrics;
+      // Easing back a pull past the end does not leave the end.
+      if (notification.direction == ScrollDirection.forward &&
+          metrics.pixels <= metrics.maxScrollExtent + precisionErrorTolerance) {
         widget.onCancelToEnd?.call();
       }
     } else if (notification is ScrollEndNotification) {

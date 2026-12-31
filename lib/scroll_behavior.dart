@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/scroll.dart';
 import 'package:prism_ui/theme_data.dart';
+import 'package:prism_ui/view_scope.dart';
 
 // A Flutter port may add a platform this SDK has no name for, so this package's
 // platform switches take Android's branch with a wildcard.
@@ -33,6 +34,23 @@ class BaseScrollBehavior extends ScrollBehavior {
   bool showScrollbar(BuildContext context) =>
       !isTouchPlatform(getPlatform(context));
 
+  /// Whether [context], a [Scrollable]'s own, bounces as on an iPhone: in the
+  /// mobile view, whatever the system, all that scroll vertically do but those
+  /// that ask to stop at their ends, as menus and the code editor.
+  bool _bounces(BuildContext context) {
+    final widget = context.widget;
+    return widget is Scrollable &&
+        widget.axis == Axis.vertical &&
+        widget.physics is! ClampingScrollPhysics &&
+        widget.physics is! NeverScrollableScrollPhysics &&
+        (ViewScope.maybeIsMobileOf(context) ?? false);
+  }
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => _bounces(context)
+      ? const BouncingScrollPhysics(parent: RangeMaintainingScrollPhysics())
+      : super.getScrollPhysics(context);
+
   @override
   Widget buildScrollbar(
     BuildContext context,
@@ -56,6 +74,9 @@ class BaseScrollBehavior extends ScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) {
+    if (_bounces(context)) {
+      return child;
+    }
     return switch (getPlatform(context)) {
       TargetPlatform.fuchsia => GlowingOverscrollIndicator(
         axisDirection: details.direction,
@@ -146,8 +167,17 @@ class NextClampingScrollPhysics extends ClampingScrollPhysics {
   }
 }
 
-class FollowEndScrollPhysics extends NextClampingScrollPhysics {
+class FollowEndScrollPhysics extends ScrollPhysics {
   const FollowEndScrollPhysics({required this.isFollowing, super.parent});
+
+  /// Bounces in the mobile view and stops at the ends in the desktop one, on
+  /// every system.
+  FollowEndScrollPhysics.of(BuildContext context, {required this.isFollowing})
+    : super(
+        parent: ViewScope.isMobileOf(context)
+            ? null
+            : const NextClampingScrollPhysics(),
+      );
 
   final ValueGetter<bool> isFollowing;
 
@@ -170,7 +200,10 @@ class FollowEndScrollPhysics extends NextClampingScrollPhysics {
     required double velocity,
   }) {
     if (isFollowing() && isAtEnd(oldPosition)) {
-      return newPosition.maxScrollExtent;
+      // Not newPosition: a burst takes two layouts, and the second is given the
+      // offset the first one set.
+      final pulledPast = oldPosition.pixels - oldPosition.maxScrollExtent;
+      return newPosition.maxScrollExtent + max(0.0, pulledPast);
     }
     return super.adjustPositionForNewDimensions(
       oldPosition: oldPosition,

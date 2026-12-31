@@ -39,6 +39,12 @@ class ViewScope extends InheritedModel<ViewScopeAspect> {
     return scope!.isMobile;
   }
 
+  static bool? maybeIsMobileOf(BuildContext context) =>
+      InheritedModel.inheritFrom<ViewScope>(
+        context,
+        aspect: ViewScopeAspect.isMobile,
+      )?.isMobile;
+
   static ListInsets? listInsetsOf(BuildContext context) =>
       InheritedModel.inheritFrom<ViewScope>(
         context,

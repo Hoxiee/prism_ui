@@ -48,7 +48,7 @@ class ListController {
           (offset >= maxExtent && pixels == maxExtent)) {
         return;
       }
-      scrollController.jumpTo(offset);
+      scrollController.jumpTo(offset.clamp(minExtent, maxExtent));
     }
   }
 

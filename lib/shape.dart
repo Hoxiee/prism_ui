@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/input_border.dart';
+import 'package:prism_ui/text_selection_controls.dart' show isDesktopPlatform;
 
 abstract final class AppCorner {
   static const double none = 0;
@@ -97,17 +98,52 @@ abstract final class AppShape {
       RoundedSuperellipseBorder(borderRadius: AppRadius.all(corner));
 
   static RoundedSuperellipseBorder top(double corner) =>
-      RoundedSuperellipseBorder(borderRadius: AppRadius.top(corner));
+      of(AppRadius.top(corner));
 
   static RoundedSuperellipseBorder vertical({
     double top = AppCorner.none,
     double bottom = AppCorner.none,
-  }) => RoundedSuperellipseBorder(
-    borderRadius: AppRadius.vertical(top: top, bottom: bottom),
-  );
+  }) => of(AppRadius.vertical(top: top, bottom: bottom));
 
   static RoundedSuperellipseBorder of(BorderRadius borderRadius) =>
-      RoundedSuperellipseBorder(borderRadius: borderRadius);
+      isDesktopPlatform &&
+          borderRadius != BorderRadius.all(borderRadius.topLeft)
+      ? _PathFilledBorder(borderRadius: borderRadius)
+      : RoundedSuperellipseBorder(borderRadius: borderRadius);
+}
+
+/// Impeller's `complex_rse.frag` leaves see-through dots inside unequal corners
+/// on desktop, as of Flutter 3.50.3. Drop this class once it no longer does.
+class _PathFilledBorder extends RoundedSuperellipseBorder {
+  const _PathFilledBorder({super.side, super.borderRadius});
+
+  @override
+  RoundedSuperellipseBorder copyWith({
+    BorderSide? side,
+    BorderRadiusGeometry? borderRadius,
+  }) => _PathFilledBorder(
+    side: side ?? this.side,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) =>
+      switch (super.lerpFrom(a, t)) {
+        RoundedSuperellipseBorder(:final side, :final borderRadius) => copyWith(
+          side: side,
+          borderRadius: borderRadius,
+        ),
+        final other => other,
+      };
+
+  @override
+  void paintInterior(
+    Canvas canvas,
+    Rect rect,
+    Paint paint, {
+    TextDirection? textDirection,
+  }) =>
+      canvas.drawPath(getOuterPath(rect, textDirection: textDirection), paint);
 }
 
 class AppInputBorder extends InputBorder {
