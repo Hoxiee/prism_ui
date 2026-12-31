@@ -458,9 +458,10 @@ double appBarLeadingWidth(BuildContext context, bool compact) =>
     TonalButtonSize.bar.button + appBarActionInset(context, compact) * 2;
 
 /// A phone view or a sheet: an iOS compact width.
-bool isCompactBar(BuildContext context, bool isMobileView) {
+bool isCompactBar(BuildContext context) {
   final sheet = SheetProvider.of(context)?.type;
-  return isMobileView || (sheet != null && sheet != SheetType.page);
+  return ViewScope.isMobileOf(context) ||
+      (sheet != null && sheet != SheetType.page);
 }
 
 List<Widget> genActions(List<Widget> actions) {
@@ -475,12 +476,7 @@ class ActionEdgeGap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: appBarActionInset(
-        context,
-        isCompactBar(context, ViewScope.isMobileOf(context)),
-      ),
-    );
+    return SizedBox(width: appBarActionInset(context, isCompactBar(context)));
   }
 }
 
@@ -597,7 +593,7 @@ class AppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final compact = isCompactBar(context, ViewScope.isMobileOf(context));
+    final compact = isCompactBar(context);
     final leading = this.leading;
     Widget? title = this.title;
     if (title != null) {

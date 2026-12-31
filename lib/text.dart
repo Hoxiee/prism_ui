@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/tooltip.dart';
+import 'package:prism_ui/typography.dart';
 
 /// [text], with a tooltip of its whole string once it is cut short.
 class TooltipText extends StatefulWidget {
@@ -222,9 +223,7 @@ class EmojiText extends StatelessWidget {
   static double widthOf(BuildContext context, String text, TextStyle style) {
     final painter = TextPainter(
       text: TextSpan(
-        style: MediaQuery.boldTextOf(context)
-            ? style.merge(const TextStyle(fontWeight: FontWeight.bold))
-            : style,
+        style: drawnTextStyle(style, boldText: MediaQuery.boldTextOf(context)),
         children: [_spanOf(text, null, EmojiFont.of(context))],
       ),
       textDirection: Directionality.of(context),

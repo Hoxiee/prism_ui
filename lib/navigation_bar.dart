@@ -1,16 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/navigation_destination.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/typography.dart';
-
-class NavigationDestination {
-  const NavigationDestination({required this.icon, required this.label});
-
-  final Widget icon;
-  final String label;
-}
 
 /// The bar a window's tabs stand on where the floating dock is turned off.
 class NavigationBar extends StatelessWidget {
@@ -111,7 +106,10 @@ class _Destination extends StatelessWidget {
                           ? colorScheme.primary
                           : colorScheme.onSurfaceVariant,
                     ),
-                    child: destination.icon,
+                    child: AnimatedGlyph(
+                      glyph: destination.glyph,
+                      filled: selected,
+                    ),
                   ),
                 ],
               ),

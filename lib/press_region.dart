@@ -16,7 +16,6 @@ class PressRegion extends StatefulWidget {
     this.overlay,
     this.hoverColor,
     this.canRequestFocus = true,
-    this.excludeFromSemantics = false,
     this.mouseCursor,
     required this.child,
   });
@@ -35,7 +34,6 @@ class PressRegion extends StatefulWidget {
   /// Replaces the hover of [overlay].
   final Color? hoverColor;
   final bool canRequestFocus;
-  final bool excludeFromSemantics;
 
   /// Defaults to a click cursor while [onTap] is set.
   final MouseCursor? mouseCursor;
@@ -195,7 +193,7 @@ class _PressRegionState extends State<PressRegion> {
       ),
     );
     return Semantics(
-      onTap: widget.excludeFromSemantics || !_enabled ? null : _activate,
+      onTap: _enabled ? _activate : null,
       child: widget.canRequestFocus ? detector : ExcludeFocus(child: detector),
     );
   }

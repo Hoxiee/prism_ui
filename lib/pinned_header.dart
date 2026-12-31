@@ -10,7 +10,7 @@ double pinnedHeaderLift(double distance) =>
     (distance / _liftDistance).clamp(0.0, 1.0);
 
 List<BoxShadow> pinnedHeaderShadows(ColorScheme colorScheme, double lift) {
-  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+  final strength = shadowStrengthOf(colorScheme);
   return [
     BoxShadow(
       color: colorScheme.shadow.withValues(alpha: 0.08 * strength * lift),

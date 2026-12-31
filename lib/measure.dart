@@ -11,11 +11,13 @@ class Measure {
   static const _textMeasureCacheLimit = 512;
 
   final TextScaler _textScaler;
+  final bool _boldText;
   final BuildContext context;
   final Map<_TextMeasureKey, Size> _textSizeCache = {};
 
   Measure.of(this.context, double textScaleFactor)
-    : _textScaler = TextScaler.linear(textScaleFactor);
+    : _textScaler = TextScaler.linear(textScaleFactor),
+      _boldText = MediaQuery.boldTextOf(context);
 
   Size computeTextSize(Text text) {
     final key = (text.data, text.style, text.maxLines, text.textDirection);
@@ -26,7 +28,10 @@ class Measure {
       _textSizeCache.clear();
     }
     final painter = TextPainter(
-      text: TextSpan(text: text.data, style: text.style),
+      text: TextSpan(
+        text: text.data,
+        style: drawnTextStyle(text.style, boldText: _boldText),
+      ),
       maxLines: text.maxLines,
       textScaler: _textScaler,
       ellipsis: '...',
@@ -45,8 +50,6 @@ class Measure {
 
   double textHeight(AppTextStyle style) => _textHeights[style] ??=
       computeTextSize(Text('X', style: style.of(context))).height;
-
-  double get cardHeaderHeight => textHeight(AppTextStyle.headline);
 }
 
 /// About how tall a row of two lines stands, for a list's

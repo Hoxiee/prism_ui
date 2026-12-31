@@ -1,6 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/theme_data.dart';
 
+/// [style] as [Text] draws it, for measuring or painting without one: the
+/// platform's bold text setting overrides any weight.
+TextStyle? drawnTextStyle(TextStyle? style, {required bool boldText}) =>
+    boldText
+    ? (style ?? const TextStyle()).copyWith(fontWeight: FontWeight.bold)
+    : style;
+
 /// Apple's iOS Dynamic Type scale at its default size, a dp per point, with
 /// two steps it lacks: [display] for a dashboard figure, [pageTitle] for an app
 /// bar.

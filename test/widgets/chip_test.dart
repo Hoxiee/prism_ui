@@ -9,7 +9,7 @@ void main() {
     await tester.pumpWidget(
       TestApp(
         child: Center(
-          child: Chip(label: 'App', onPressed: () {}),
+          child: Chip(label: 'App', onDeleted: () {}),
         ),
       ),
     );

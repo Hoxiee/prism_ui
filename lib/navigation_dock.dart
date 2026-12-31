@@ -14,6 +14,7 @@ import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/lens_content.dart';
+import 'package:prism_ui/navigation_destination.dart';
 import 'package:prism_ui/rubber_band.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
@@ -437,7 +438,7 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
 
 // A soft, wide drop in the manner of iOS rather than a Material elevation.
 List<BoxShadow> dockShadows(ColorScheme colorScheme) {
-  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+  final strength = shadowStrengthOf(colorScheme);
   return [
     BoxShadow(
       color: colorScheme.shadow.withValues(alpha: 0.08 * strength),
@@ -503,13 +504,6 @@ class _DockSurface extends StatelessWidget {
   return size;
 }
 
-class NavigationDockDestination {
-  const NavigationDockDestination({required this.glyph, required this.label});
-
-  final Glyph glyph;
-  final String label;
-}
-
 class NavigationDock extends StatelessWidget {
   const NavigationDock({
     super.key,
@@ -518,7 +512,7 @@ class NavigationDock extends StatelessWidget {
     required this.onSelected,
   });
 
-  final List<NavigationDockDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
@@ -927,16 +921,14 @@ class _ElasticHoverState extends State<ElasticHover> {
 
 /// Leaves a press on the button inside to [ElasticPress].
 class ElasticButton extends StatelessWidget {
-  const ElasticButton({super.key, this.enabled = true, required this.child});
+  const ElasticButton({super.key, required this.child});
 
-  final bool enabled;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     const unlit = ButtonStyle(pressLook: PressLook.none);
     return ElasticPress(
-      enabled: enabled,
       child: ButtonTheme.merge(
         data: const ButtonThemeData(
           icon: unlit,
@@ -1098,7 +1090,7 @@ class FloatingNavigationBar extends StatefulWidget {
     required this.onSelected,
   });
 
-  final List<NavigationDockDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
@@ -1143,7 +1135,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   _DockLayout _layout = _DockLayout.even(0, 0, 0);
   ({
     List<String> labels,
-    TextStyle style,
+    TextStyle? style,
     TextScaler scaler,
     TextDirection direction,
     Locale? locale,
@@ -1153,7 +1145,9 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   // Text layout is the dear part of setting out the bar, so it runs only when
   // a label or what shapes it changes, not on every rebuild.
-  List<({double width, double height})> _measureLabels(TextStyle style) {
+  List<({double width, double height})> _measureLabels(TextStyle labelStyle) {
+    final boldText = MediaQuery.boldTextOf(context);
+    final style = drawnTextStyle(labelStyle, boldText: boldText);
     final key = (
       labels: [
         for (final destination in widget.destinations) destination.label,
@@ -1798,7 +1792,7 @@ class _GlassLens extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+    final strength = shadowStrengthOf(colorScheme);
     return Positioned.directional(
       textDirection: Directionality.of(context),
       start: rect.left,
@@ -1838,7 +1832,7 @@ class _FloatingBarItem extends StatefulWidget {
     required this.onActivate,
   });
 
-  final NavigationDockDestination destination;
+  final NavigationDestination destination;
   final bool selected;
   final int index;
 

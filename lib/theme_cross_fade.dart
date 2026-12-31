@@ -8,13 +8,8 @@ import 'package:prism_ui/theme_data.dart';
 /// Switches the theme in one frame and fades the frame before it out on top,
 /// instead of lerping [ThemeData] and rebuilding every dependent each frame.
 class ThemeCrossFade extends StatefulWidget {
-  const ThemeCrossFade({
-    super.key,
-    this.duration = kThemeAnimationDuration,
-    required this.child,
-  });
+  const ThemeCrossFade({super.key, required this.child});
 
-  final Duration duration;
   final Widget child;
 
   @override
@@ -25,7 +20,7 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
-    duration: widget.duration,
+    duration: kThemeAnimationDuration,
   )..addStatusListener(_handleStatus);
   final _fadeKey = GlobalKey();
   ThemeData? _theme;

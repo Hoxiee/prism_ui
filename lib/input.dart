@@ -13,12 +13,10 @@ import 'package:prism_ui/theme_data.dart';
 /// Single-line while hidden: Flutter cannot obscure more than one line.
 class SecretTextFormField extends StatefulWidget {
   final TextEditingController controller;
-  final FocusNode? focusNode;
   final InputDecoration decoration;
   final int? maxLines;
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
-  final TextInputAction? textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
   final FormFieldValidator<String>? validator;
   final bool autofocus;
@@ -26,12 +24,10 @@ class SecretTextFormField extends StatefulWidget {
   const SecretTextFormField({
     super.key,
     required this.controller,
-    this.focusNode,
     this.decoration = const InputDecoration(),
     this.maxLines = 1,
     this.maxLength,
     this.inputFormatters,
-    this.textInputAction,
     this.onFieldSubmitted,
     this.validator,
     this.autofocus = false,
@@ -49,7 +45,6 @@ class _SecretTextFormFieldState extends State<SecretTextFormField> {
     final localizations = UiLocalizations.of(context);
     return TextFormField(
       autofocus: widget.autofocus,
-      focusNode: widget.focusNode,
       controller: widget.controller,
       obscureText: _obscure,
       keyboardType: TextInputType.visiblePassword,
@@ -58,7 +53,6 @@ class _SecretTextFormFieldState extends State<SecretTextFormField> {
       maxLines: _obscure ? 1 : widget.maxLines,
       minLines: 1,
       inputFormatters: _limited(widget.inputFormatters, widget.maxLength),
-      textInputAction: widget.textInputAction,
       onFieldSubmitted: widget.onFieldSubmitted,
       validator: widget.validator,
       decoration: widget.decoration.copyWith(

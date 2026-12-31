@@ -168,7 +168,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
   }
 
   List<TextPainter> _labelsFor({
-    required TextStyle style,
+    required TextStyle? style,
     required TextScaler scaler,
     required TextDirection direction,
   }) {
@@ -324,6 +324,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
     _instant = MediaQuery.disableAnimationsOf(context);
     _glass = LiquidGlassScope.of(context);
     final scaler = MediaQuery.textScalerOf(context);
+    final boldText = MediaQuery.boldTextOf(context);
     final direction = Directionality.of(context);
     final segments = widget.segments;
     final count = segments.length;
@@ -356,7 +357,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
               }
             }
             final labels = _labelsFor(
-              style: chosen,
+              style: drawnTextStyle(chosen, boldText: boldText),
               scaler: scaler,
               direction: direction,
             );

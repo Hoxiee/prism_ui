@@ -51,6 +51,7 @@ export 'measure.dart';
 export 'metrics.dart';
 export 'models.dart';
 export 'motion.dart';
+export 'navigation_destination.dart';
 export 'navigation_dock.dart';
 export 'navigator.dart';
 export 'navigator_resizable.dart';

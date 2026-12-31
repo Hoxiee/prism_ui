@@ -1309,71 +1309,30 @@ class TextFormField extends FormField<String> {
     FocusNode? focusNode,
     InputDecoration? decoration = const InputDecoration(),
     TextInputType? keyboardType,
-    TextCapitalization textCapitalization = TextCapitalization.none,
     TextInputAction? textInputAction,
-    TextStyle? style,
-    StrutStyle? strutStyle,
-    TextDirection? textDirection,
     TextAlign textAlign = TextAlign.start,
-    TextAlignVertical? textAlignVertical,
     bool autofocus = false,
-    bool readOnly = false,
-    bool? showCursor,
-    String obscuringCharacter = '•',
     bool obscureText = false,
     bool autocorrect = true,
-    SmartDashesType? smartDashesType,
-    SmartQuotesType? smartQuotesType,
     bool enableSuggestions = true,
-    MaxLengthEnforcement? maxLengthEnforcement,
     int? maxLines = 1,
     int? minLines,
-    bool expands = false,
-    int? maxLength,
     this.onChanged,
-    GestureTapCallback? onTap,
-    bool onTapAlwaysCalled = false,
-    TapRegionCallback? onTapOutside,
-    VoidCallback? onEditingComplete,
     ValueChanged<String>? onFieldSubmitted,
     super.validator,
-    super.errorBuilder,
     List<TextInputFormatter>? inputFormatters,
-    bool? enabled,
     double cursorWidth = 2,
-    double? cursorHeight,
-    Radius? cursorRadius,
-    Color? cursorColor,
-    Brightness? keyboardAppearance,
-    EdgeInsets scrollPadding = const EdgeInsets.all(20),
-    bool? enableInteractiveSelection,
-    InputCounterWidgetBuilder? buildCounter,
-    ScrollPhysics? scrollPhysics,
-    Iterable<String>? autofillHints,
-    AutovalidateMode? autovalidateMode,
-    ScrollController? scrollController,
-    MouseCursor? mouseCursor,
-    EditableTextContextMenuBuilder? contextMenuBuilder =
-        TextSelectionMenu.editableText,
     bool enableIMEPersonalizedLearning = true,
-    bool canRequestFocus = true,
   }) : super(
          initialValue: controller != null
              ? controller.text
              : (initialValue ?? ''),
-         enabled: enabled ?? decoration?.enabled ?? true,
-         autovalidateMode: autovalidateMode ?? AutovalidateMode.disabled,
+         enabled: decoration?.enabled ?? true,
          builder: (field) {
            final state = field as _TextFormFieldState;
            var effective = decoration ?? const InputDecoration();
-           final errorText = field.errorText;
-           if (errorText != null) {
-             final errorBuilder = state.widget.errorBuilder;
-             effective = errorBuilder != null
-                 ? effective.copyWith(
-                     error: errorBuilder(state.context, errorText),
-                   )
-                 : effective.copyWith(errorText: errorText);
+           if (field.errorText case final errorText?) {
+             effective = effective.copyWith(errorText: errorText);
            }
            return TextField(
              controller: state._effectiveController,
@@ -1381,61 +1340,23 @@ class TextFormField extends FormField<String> {
              decoration: effective,
              keyboardType: keyboardType,
              textInputAction: textInputAction,
-             style: style,
-             strutStyle: strutStyle,
              textAlign: textAlign,
-             textAlignVertical: textAlignVertical,
-             textDirection: textDirection,
-             textCapitalization: textCapitalization,
              autofocus: autofocus,
-             readOnly: readOnly,
-             showCursor: showCursor,
-             obscuringCharacter: obscuringCharacter,
              obscureText: obscureText,
              autocorrect: autocorrect,
-             smartDashesType:
-                 smartDashesType ??
-                 (obscureText
-                     ? SmartDashesType.disabled
-                     : SmartDashesType.enabled),
-             smartQuotesType:
-                 smartQuotesType ??
-                 (obscureText
-                     ? SmartQuotesType.disabled
-                     : SmartQuotesType.enabled),
              enableSuggestions: enableSuggestions,
-             maxLengthEnforcement: maxLengthEnforcement,
              maxLines: maxLines,
              minLines: minLines,
-             expands: expands,
-             maxLength: maxLength,
              onChanged: (value) {
                field.didChange(value);
                onChanged?.call(value);
              },
-             onTap: onTap,
-             onTapAlwaysCalled: onTapAlwaysCalled,
-             onTapOutside: onTapOutside,
-             onEditingComplete: onEditingComplete,
              onSubmitted: onFieldSubmitted,
              inputFormatters: inputFormatters,
-             enabled: enabled ?? decoration?.enabled ?? true,
              cursorWidth: cursorWidth,
-             cursorHeight: cursorHeight,
-             cursorRadius: cursorRadius,
-             cursorColor: cursorColor,
-             scrollPadding: scrollPadding,
-             scrollPhysics: scrollPhysics,
-             keyboardAppearance: keyboardAppearance,
-             enableInteractiveSelection:
-                 enableInteractiveSelection ?? (!obscureText || !readOnly),
-             buildCounter: buildCounter,
-             autofillHints: autofillHints,
-             scrollController: scrollController,
+             // Not TextField's empty list, which offers the field to autofill.
+             autofillHints: null,
              enableIMEPersonalizedLearning: enableIMEPersonalizedLearning,
-             mouseCursor: mouseCursor,
-             contextMenuBuilder: contextMenuBuilder,
-             canRequestFocus: canRequestFocus,
            );
          },
        );

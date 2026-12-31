@@ -19,10 +19,7 @@ void main() {
             child: FloatingNavigationBar(
               destinations: [
                 for (final i in tabs)
-                  NavigationDockDestination(
-                    glyph: Glyphs.close,
-                    label: 'Tab $i',
-                  ),
+                  NavigationDestination(glyph: Glyphs.close, label: 'Tab $i'),
               ],
               selectedIndex: 0,
               onSelected: selected.add,
@@ -73,7 +70,7 @@ void main() {
             child: FloatingNavigationBar(
               destinations: [
                 for (final label in labels)
-                  NavigationDockDestination(glyph: Glyphs.close, label: label),
+                  NavigationDestination(glyph: Glyphs.close, label: label),
               ],
               selectedIndex: 4,
               onSelected: selected.add,

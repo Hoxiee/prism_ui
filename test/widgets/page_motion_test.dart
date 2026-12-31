@@ -136,11 +136,11 @@ void main() {
                     enabled: ticking,
                     child: FloatingNavigationBar(
                       destinations: const [
-                        NavigationDockDestination(
+                        NavigationDestination(
                           glyph: Glyphs.close,
                           label: 'One',
                         ),
-                        NavigationDockDestination(
+                        NavigationDestination(
                           glyph: Glyphs.check,
                           label: 'Two',
                         ),

@@ -33,13 +33,6 @@ class SheetProps {
   });
 }
 
-@immutable
-class ExtendProps {
-  final bool forceFull;
-
-  const ExtendProps({this.forceFull = false});
-}
-
 enum SheetType {
   page,
   bottomSheet,
@@ -175,16 +168,15 @@ Future<T?> _showSideSheet<T>(
 Future<T?> showExtend<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  ExtendProps props = const ExtendProps(),
-}) => _showExtend<T>(context, builder: builder, props: props, paged: false);
+}) => _showExtend<T>(context, builder: builder, forceFull: false, paged: false);
 
 Future<T?> _showExtend<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  required ExtendProps props,
+  required bool forceFull,
   required bool paged,
 }) {
-  if (context.isMobileView || props.forceFull) {
+  if (context.isMobileView || forceFull) {
     return BaseNavigator.push(
       context,
       SheetProvider(
@@ -230,10 +222,15 @@ Future<T?> showNestedSheet<T>(
 Future<T?> showNestedExtend<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  ExtendProps props = const ExtendProps(),
+  bool forceFull = false,
 }) =>
     _pushSheetPage<T>(context, builder) ??
-    _showExtend<T>(context, builder: builder, props: props, paged: true);
+    _showExtend<T>(
+      context,
+      builder: builder,
+      forceFull: forceFull,
+      paged: true,
+    );
 
 /// Opens a sheet the reader can drag between [snapSheetDetents], starting at
 /// the shortest. Where a sheet cannot have detents the content keeps its own

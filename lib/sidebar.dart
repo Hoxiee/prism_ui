@@ -7,6 +7,7 @@ import 'package:prism_ui/context.dart';
 import 'package:prism_ui/divider.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/l10n.dart';
+import 'package:prism_ui/navigation_destination.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/scroll_behavior.dart';
 import 'package:prism_ui/shape.dart';
@@ -30,13 +31,6 @@ const _expandDuration = Duration(milliseconds: 250);
 const _indicatorDuration = Duration(milliseconds: 320);
 final _itemShape = AppShape.all(10);
 
-class SidebarDestination {
-  const SidebarDestination({required this.glyph, required this.label});
-
-  final Glyph glyph;
-  final String label;
-}
-
 /// Where the sidebar cannot widen in place, [onToggle] is null and the toggle
 /// opens the expanded pane over the content instead.
 ///
@@ -53,7 +47,7 @@ class NavigationSidebar extends StatefulWidget {
     this.windowControls = Size.zero,
   });
 
-  final List<SidebarDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final bool expanded;
   final ValueChanged<int> onSelected;
@@ -267,7 +261,7 @@ class _SidebarPane extends StatelessWidget {
   final double progress;
   final Size windowControls;
   final bool expanded;
-  final List<SidebarDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final VoidCallback onToggle;
@@ -429,7 +423,10 @@ bool _fitsOneLine(
   double width,
 ) {
   final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
+    text: TextSpan(
+      text: text,
+      style: drawnTextStyle(style, boldText: MediaQuery.boldTextOf(context)),
+    ),
     maxLines: 1,
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
@@ -452,7 +449,7 @@ class _DestinationRow extends StatelessWidget {
     required this.labelOpacity,
   });
 
-  final SidebarDestination destination;
+  final NavigationDestination destination;
   final bool selected;
   final double width;
   final double iconInset;

@@ -191,6 +191,10 @@ class _EditMenuState extends State<_EditMenu>
   }
 
   List<double> _cellWidths(BuildContext context, TextStyle style) {
+    final drawnStyle = drawnTextStyle(
+      style,
+      boldText: MediaQuery.boldTextOf(context),
+    );
     final painter = TextPainter(
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -199,7 +203,7 @@ class _EditMenuState extends State<_EditMenu>
       return [
         for (final item in widget.route.items.value)
           ((painter
-                    ..text = TextSpan(text: item.label, style: style)
+                    ..text = TextSpan(text: item.label, style: drawnStyle)
                     ..layout())
                   .width
                   .ceilToDouble() +

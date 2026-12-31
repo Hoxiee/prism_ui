@@ -223,7 +223,6 @@ class SelectedDecorationListItem extends StatelessWidget {
   final VoidCallback onSelected;
   final VoidCallback onPressed;
   final double? horizontalTitleGap;
-  final Widget? leading;
   final bool invalid;
   final double? minVerticalPadding;
 
@@ -238,7 +237,6 @@ class SelectedDecorationListItem extends StatelessWidget {
     required this.onPressed,
     this.minVerticalPadding,
     this.subtitle,
-    this.leading,
   });
 
   @override
@@ -248,7 +246,6 @@ class SelectedDecorationListItem extends StatelessWidget {
       minVerticalPadding: minVerticalPadding,
       isSelected: isSelected,
       invalid: invalid,
-      leading: leading,
       horizontalTitleGap: horizontalTitleGap,
       onPressed: () {
         if (isEditing) {
