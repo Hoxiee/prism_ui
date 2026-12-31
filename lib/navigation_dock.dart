@@ -1166,7 +1166,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   late List<Object> _liveKeys;
   final Map<Object, NavigationDestination> _snapshots = {};
   bool _lifted = false;
-  LiquidGlassMotion? _glassMotion;
   int? _pointer;
   int? _pressedIndex;
   Object? _pressedIdentity;
@@ -1352,27 +1351,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   }
 
   void _remeasureLabels() => setState(() => _measuredFor = null);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _holdGlass();
-  }
-
-  // A muted lens never lands, so a page pushed over the bar lets go of it.
-  void _holdGlass() {
-    final landing =
-        TickerMode.valuesOf(context).enabled && _lifted && _pointer == null;
-    if (landing == (_glassMotion != null)) {
-      return;
-    }
-    if (landing) {
-      _glassMotion = LiquidGlassHost.motionOf(context)?..hold(this);
-    } else {
-      _glassMotion?.stop(this);
-      _glassMotion = null;
-    }
-  }
 
   @override
   void didUpdateWidget(covariant FloatingNavigationBar oldWidget) {
@@ -1672,7 +1650,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       return;
     }
     _pointer = event.pointer;
-    _holdGlass();
     _tracker = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.localPosition);
     _hoverShow.springTo(0, _fadeSpring);
@@ -1702,7 +1679,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   void _endPress([PointerEvent? event]) {
     _pointer = null;
-    _holdGlass();
     final tracker = _tracker;
     _tracker = null;
     if (event is PointerUpEvent && tracker != null) {

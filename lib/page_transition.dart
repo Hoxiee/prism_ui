@@ -262,31 +262,9 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     _updateMotionSnapshot();
   }
 
-  LiquidGlassMotion? _glassMotion;
-
-  void _updateGlassMotion() {
-    final moving =
-        animation!.isAnimating ||
-        secondaryAnimation!.isAnimating ||
-        _isDragBackActive;
-    if (moving == (_glassMotion != null)) {
-      return;
-    }
-    if (moving) {
-      final context = navigator?.context;
-      _glassMotion = context == null
-          ? null
-          : (LiquidGlassHost.motionOf(context)?..start(this));
-    } else {
-      _glassMotion?.stop(this);
-      _glassMotion = null;
-    }
-  }
-
   void _handleStatus(AnimationStatus _) {
     _touched = false;
     updateBarItems();
-    _updateGlassMotion();
     _updateMotionSnapshot();
   }
 
@@ -302,7 +280,6 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
 
   void _handleUserGesture() {
     updateBarItems();
-    _updateGlassMotion();
     _updateMotionSnapshot();
   }
 
@@ -380,7 +357,6 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
 
   @override
   void dispose() {
-    _glassMotion?.stop(this);
     animation!
       ..removeListener(updateBarItems)
       ..removeStatusListener(_handleStatus);
@@ -1278,7 +1254,7 @@ class _RenderCardTransition extends RenderProxyBox {
           insideInterior) {
         _clipLayer.layer = null;
         paintCard(context, offset);
-      } else if (covered > 0 && _animation.isCompleted) {
+      } else if (_animation.isCompleted) {
         _clipLayer.layer = null;
         paintCard(context, offset);
         _paintCorners(context.canvas, offset + card.topLeft);

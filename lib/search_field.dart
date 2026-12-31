@@ -20,6 +20,7 @@ const _maxLength = 256;
 const double _glyphInset = 12;
 const double _textInset = 41;
 const double _clearReach = 49;
+const double _clearReachBeforeAction = 36;
 const double _clearSize = 24;
 
 /// A search field as iOS 27 draws one, on what stands behind it.
@@ -33,6 +34,9 @@ class SearchField extends StatefulWidget {
   final String? hintText;
   final VoidCallback? onSubmitted;
   final Widget? trailing;
+
+  /// What the text is typed for, after the clear button at the field's end.
+  final Widget? action;
   final bool autocorrect;
   final bool enableIMEPersonalizedLearning;
 
@@ -47,6 +51,7 @@ class SearchField extends StatefulWidget {
     this.hintText,
     this.onSubmitted,
     this.trailing,
+    this.action,
     this.autocorrect = true,
     this.enableIMEPersonalizedLearning = true,
   });
@@ -79,6 +84,7 @@ class _SearchFieldState extends State<SearchField> {
     final remote = RemoteFocusAdapter.isEnabledOf(context);
     final pill = AppShape.input.copyWith(borderRadius: AppRadius.full);
     final trailing = widget.trailing;
+    final action = widget.action;
     return ListenableBuilder(
       listenable: Listenable.merge([_controller, FocusMovedByKey.instance]),
       builder: (_, _) {
@@ -111,7 +117,7 @@ class _SearchFieldState extends State<SearchField> {
               borderSide: ringed ? focusRingSide(colorScheme) : BorderSide.none,
             ),
             contentPadding: EdgeInsetsDirectional.only(
-              end: empty && trailing == null ? 12 : 0,
+              end: empty && trailing == null && action == null ? 12 : 0,
             ),
             prefixIcon: Padding(
               padding: const EdgeInsetsDirectional.only(start: _glyphInset),
@@ -120,7 +126,7 @@ class _SearchFieldState extends State<SearchField> {
             prefixIconConstraints: const BoxConstraints.tightFor(
               width: _textInset,
             ),
-            suffixIcon: empty && trailing == null
+            suffixIcon: empty && trailing == null && action == null
                 ? null
                 : Row(
                     mainAxisSize: MainAxisSize.min,
@@ -128,12 +134,15 @@ class _SearchFieldState extends State<SearchField> {
                       ?trailing,
                       if (!empty)
                         SizedBox(
-                          width: _clearReach,
+                          width: action == null
+                              ? _clearReach
+                              : _clearReachBeforeAction,
                           child: IconButton(
                             tooltip: localizations.clearSearch,
                             onPressed: _handleClear,
                             style: ButtonStyle.from(
                               foregroundColor: colorScheme.onSurface,
+                              padding: EdgeInsets.zero,
                             ),
                             icon: const GlyphIcon(
                               Glyphs.clearField,
@@ -142,8 +151,9 @@ class _SearchFieldState extends State<SearchField> {
                             ),
                           ),
                         )
-                      else
+                      else if (action == null)
                         const SizedBox(width: 8),
+                      ?action,
                     ],
                   ),
             suffixIconConstraints: const BoxConstraints(),
