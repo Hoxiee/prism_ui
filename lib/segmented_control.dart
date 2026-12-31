@@ -367,6 +367,9 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
                 _ThumbDrag: GestureRecognizerFactoryWithHandlers<_ThumbDrag>(
                   _ThumbDrag.new,
                   (drag) => drag
+                    ..gestureSettings = MediaQuery.maybeGestureSettingsOf(
+                      context,
+                    )
                     ..grabs = _grabs
                     ..dragStartBehavior = DragStartBehavior.down
                     ..onDown = _handleDown
