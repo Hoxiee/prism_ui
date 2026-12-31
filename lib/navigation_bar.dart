@@ -1,20 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/motion.dart';
+import 'package:prism_ui/navigation_destination.dart';
 import 'package:prism_ui/navigation_dock.dart'
     show NavigationDestinationLabelBehavior;
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/typography.dart';
-
-class NavigationDestination {
-  const NavigationDestination({required this.icon, required this.label});
-
-  final Widget icon;
-  final String label;
-}
 
 /// The bar a window's tabs stand on where the floating dock is turned off.
 class NavigationBar extends StatelessWidget {
@@ -126,7 +121,10 @@ class _Destination extends StatelessWidget {
                           ? colorScheme.primary
                           : colorScheme.onSurfaceVariant,
                     ),
-                    child: destination.icon,
+                    child: AnimatedGlyph(
+                      glyph: destination.glyph,
+                      filled: selected,
+                    ),
                   ),
                 ],
               ),
@@ -151,20 +149,6 @@ class _Destination extends StatelessWidget {
   }
 }
 
-class NavigationBarEntry {
-  const NavigationBarEntry({
-    required this.id,
-    required this.icon,
-    required this.label,
-    this.group = 0,
-  });
-
-  final Object id;
-  final Widget icon;
-  final String label;
-  final int group;
-}
-
 /// A [NavigationBar] whose set of destinations can change, crossfading and
 /// resizing between sets and marking the boundary between groups.
 class AnimatedNavigationBar extends StatelessWidget {
@@ -176,7 +160,7 @@ class AnimatedNavigationBar extends StatelessWidget {
     this.labelBehavior = NavigationDestinationLabelBehavior.alwaysShow,
   });
 
-  final List<NavigationBarEntry> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final NavigationDestinationLabelBehavior labelBehavior;
@@ -192,13 +176,7 @@ class AnimatedNavigationBar extends StatelessWidget {
         : Stack(
             children: [
               NavigationBar(
-                destinations: [
-                  for (final destination in destinations)
-                    NavigationDestination(
-                      icon: destination.icon,
-                      label: destination.label,
-                    ),
-                ],
+                destinations: destinations,
                 selectedIndex: selectedIndex.clamp(0, destinations.length - 1),
                 onDestinationSelected: onSelected,
                 labelBehavior: labelBehavior,
@@ -259,7 +237,7 @@ class AnimatedNavigationBar extends StatelessWidget {
         ),
         child: KeyedSubtree(
           key: ValueKey(
-            _DestinationSet([for (final item in destinations) item.id]),
+            _DestinationSet([for (final item in destinations) item.identity]),
           ),
           child: bar,
         ),

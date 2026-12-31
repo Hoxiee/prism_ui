@@ -81,6 +81,14 @@ final dropletSpring = SpringDescription.withDampingRatio(
   ratio: 0.8,
 );
 
+/// Opens a menu out of its button, as measured on iOS 27
+/// (.agents/architecture.md, Popup Motion).
+final popupOpenSpring = SpringDescription.withDampingRatio(
+  mass: 1,
+  stiffness: 400,
+  ratio: 0.754,
+);
+
 /// Rises to 1 at [peak] and back, as iOS 27's droplets overshoot and swell.
 double riseAndFall(double time, double peak, double sharpness) {
   if (time <= 0) {

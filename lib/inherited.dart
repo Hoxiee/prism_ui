@@ -26,6 +26,83 @@ class PageActivityScope extends InheritedWidget {
   }
 }
 
+/// Whether what lies below offers to paste, which a host that keeps the
+/// clipboard from the app cannot do.
+class PasteScope extends InheritedWidget {
+  final bool canPaste;
+
+  const PasteScope({super.key, required this.canPaste, required super.child});
+
+  static bool canPasteOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PasteScope>()?.canPaste ??
+      true;
+
+  @override
+  bool updateShouldNotify(PasteScope oldWidget) =>
+      canPaste != oldWidget.canPaste;
+}
+
+/// Hands pages that switch in place of one another, as tabs do, the state of
+/// that switch.
+class PageSwitchScope extends InheritedWidget {
+  final ValueListenable<bool> switching;
+
+  const PageSwitchScope({
+    super.key,
+    required this.switching,
+    required super.child,
+  });
+
+  static ValueListenable<bool>? of(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<PageSwitchScope>()
+        ?.switching;
+  }
+
+  @override
+  bool updateShouldNotify(PageSwitchScope oldWidget) {
+    return switching != oldWidget.switching;
+  }
+}
+
+/// Collects the progress indicators turning in a page, which a still picture of
+/// the page would stop.
+class ProgressScope extends InheritedWidget {
+  const ProgressScope({super.key, required this.turning, required super.child});
+
+  final Set<Object> turning;
+
+  @override
+  bool updateShouldNotify(ProgressScope oldWidget) =>
+      !identical(turning, oldWidget.turning);
+}
+
+mixin ProgressMixin<T extends StatefulWidget> on State<T> {
+  Set<Object>? _turning;
+
+  @protected
+  bool get turns;
+
+  @protected
+  void updateTurning() => turns ? _turning?.add(this) : _turning?.remove(this);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _turning?.remove(this);
+    _turning = context
+        .dependOnInheritedWidgetOfExactType<ProgressScope>()
+        ?.turning;
+    updateTurning();
+  }
+
+  @override
+  void dispose() {
+    _turning?.remove(this);
+    super.dispose();
+  }
+}
+
 class BottomInsetScope extends InheritedWidget {
   static const double dockedSearchHeight = 48;
   static const double dockedSearchMargin = 16;
@@ -173,14 +250,39 @@ class ItemPositionProvider extends InheritedWidget {
       position != oldWidget.position;
 }
 
+/// Rounds the ends of a row in a run part of the way, from 0 for a corner
+/// between two rows to 1 for the corner of a run's end.
+class ItemCornersProvider extends InheritedWidget {
+  final double top;
+  final double bottom;
+
+  const ItemCornersProvider({
+    super.key,
+    required this.top,
+    required this.bottom,
+    required super.child,
+  });
+
+  bool get partway => top % 1 != 0 || bottom % 1 != 0;
+
+  static ItemCornersProvider? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ItemCornersProvider>();
+
+  @override
+  bool updateShouldNotify(ItemCornersProvider oldWidget) =>
+      top != oldWidget.top || bottom != oldWidget.bottom;
+}
+
 class ProxyDecoratorProvider extends InheritedWidget {
   final bool isProxyDecorator;
   final double lift;
+  final bool dropping;
 
   const ProxyDecoratorProvider({
     super.key,
     required this.isProxyDecorator,
     required this.lift,
+    this.dropping = false,
     required super.child,
   });
 
@@ -190,7 +292,9 @@ class ProxyDecoratorProvider extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ProxyDecoratorProvider oldWidget) =>
-      isProxyDecorator != oldWidget.isProxyDecorator || lift != oldWidget.lift;
+      isProxyDecorator != oldWidget.isProxyDecorator ||
+      lift != oldWidget.lift ||
+      dropping != oldWidget.dropping;
 }
 
 class SheetProvider<T> extends InheritedWidget {
@@ -236,12 +340,10 @@ class SheetProvider<T> extends InheritedWidget {
 /// How far a sheet's content hangs below the screen at its current detent.
 class SheetOverhangScope extends InheritedWidget {
   final ValueListenable<double> overhang;
-  final bool fitsContent;
 
   const SheetOverhangScope({
     super.key,
     required this.overhang,
-    this.fitsContent = false,
     required super.child,
   });
 
@@ -251,15 +353,9 @@ class SheetOverhangScope extends InheritedWidget {
         ?.overhang;
   }
 
-  static bool fillsDetentOf(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<SheetOverhangScope>();
-    return scope != null && !scope.fitsContent;
-  }
-
   @override
   bool updateShouldNotify(SheetOverhangScope oldWidget) =>
-      overhang != oldWidget.overhang || fitsContent != oldWidget.fitsContent;
+      overhang != oldWidget.overhang;
 }
 
 /// Resolves once the content has closed the sheet or decided to keep it.

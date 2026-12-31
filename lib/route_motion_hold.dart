@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/sheet_navigator.dart';
 import 'package:prism_ui/route_scope.dart';
 
@@ -10,9 +11,13 @@ import 'package:prism_ui/route_scope.dart';
 /// or drag a page is listed here and nowhere else.
 class _RouteMotion {
   _RouteMotion(BuildContext context)
-    : this._(routesCarrying(context).toList(), sheetCoverOf(context));
+    : this._(
+        routesCarrying(context).toList(),
+        sheetCoverOf(context),
+        PageSwitchScope.of(context),
+      );
 
-  _RouteMotion._(this._routes, SheetCover cover)
+  _RouteMotion._(this._routes, SheetCover cover, ValueListenable<bool>? tabs)
     : _animations = [
         for (final route in _routes) ...[
           ?route.animation,
@@ -24,6 +29,7 @@ class _RouteMotion {
         for (final route in _routes)
           ?route.navigator?.userGestureInProgressNotifier,
         cover.betweenDetents,
+        ?tabs,
       ];
 
   final List<ModalRoute<Object?>> _routes;
@@ -87,21 +93,30 @@ class _RouteMotion {
   }
 }
 
-/// Whether a route transition, a sheet or a drag moves this page or covers it.
+/// Whether a route transition, a tab switch, a sheet or a drag moves this page
+/// or covers it.
 bool isRouteMoving(BuildContext context) => _RouteMotion(context).isMoving;
 
 bool isRouteArriving(BuildContext context) => _RouteMotion(context).isArriving;
+
+/// Whether [ArrivalHold] still keeps the route bringing this page in from
+/// moving.
+bool isRouteHeld(BuildContext context) {
+  final motion = _RouteMotion(context);
+  return motion.isArriving && !motion.isUnderway;
+}
 
 Future<void> whenRouteSettled(BuildContext context) =>
     _RouteMotion(context).whenSettled();
 
 /// Holds list refreshes while the page's route is pushed, popped, covered,
-/// uncovered or dragged back, or while its tickers are muted (a kept-alive
-/// page off screen), and replays the latest one per key once settled.
+/// uncovered or dragged back, while switching tabs or while a tab is muted.
+/// Only the latest update per key is replayed once settled.
 mixin RouteMotionHoldMixin<T extends StatefulWidget> on State<T> {
   static const _defaultKey = Object();
 
   ModalRoute<Object?>? _route;
+  ValueListenable<bool>? _tabs;
   _RouteMotion? _motion;
   ValueListenable<TickerModeData>? _tickerMode;
   final _heldUpdates = <Object, VoidCallback>{};
@@ -109,10 +124,17 @@ mixin RouteMotionHoldMixin<T extends StatefulWidget> on State<T> {
   var _settling = false;
   bool _tickersEnabled = true;
 
-  bool get _holds => !_tickersEnabled || (_motion?.isMoving ?? false);
+  // The navigator also mutes a covered route. Its feed still needs to catch
+  // up when the transition stops, before the user begins to swipe back.
+  bool get _holds =>
+      (!_tickersEnabled && _route?.isCurrent != false) ||
+      (_motion?.isMoving ?? false);
+
+  @protected
+  bool get holdsUpdates => _settling || _holds;
 
   void updateWhenRouteSettled(VoidCallback update, {Object key = _defaultKey}) {
-    if (_settling || _holds) {
+    if (holdsUpdates) {
       _heldUpdates[key] = update;
       return;
     }
@@ -142,11 +164,13 @@ mixin RouteMotionHoldMixin<T extends StatefulWidget> on State<T> {
     }
     _tickersEnabled = tickerMode.value.enabled;
     final route = routeOf(context);
-    if (_motion != null && identical(route, _route)) {
+    final tabs = PageSwitchScope.of(context);
+    if (_motion != null && identical(route, _route) && tabs == _tabs) {
       return;
     }
     _detach();
     _route = route;
+    _tabs = tabs;
     _motion = _RouteMotion(context)..addListener(_handleStatus, _releaseHeld);
   }
 
@@ -158,7 +182,7 @@ mixin RouteMotionHoldMixin<T extends StatefulWidget> on State<T> {
     final resumed = tickersEnabled && _heldUpdates.isNotEmpty;
     _tickersEnabled = tickersEnabled;
     if (resumed) {
-      SchedulerBinding.instance.addPostFrameCallback((_) => _releaseHeld());
+      scheduleMicrotask(_releaseHeld);
     }
   }
 
@@ -345,12 +369,11 @@ class _NextFrameState extends State<NextFrame> {
 
 const _stillnessLimit = Duration(milliseconds: 500);
 
-/// Gives up after [_stillnessLimit], as a ticker may never stop; [besides]
-/// counts the tickers the caller runs itself, such as its spinner's.
-Future<void> whenNothingAnimates({int besides = 0}) async {
+/// Gives up after [_stillnessLimit], as a ticker may never stop.
+Future<void> whenNothingAnimates() async {
   final scheduler = SchedulerBinding.instance;
   final waited = Stopwatch()..start();
-  while (scheduler.transientCallbackCount > besides &&
+  while (scheduler.transientCallbackCount > 0 &&
       waited.elapsed < _stillnessLimit) {
     await scheduler.endOfFrame;
   }

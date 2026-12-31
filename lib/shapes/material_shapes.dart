@@ -38,6 +38,117 @@ abstract final class MaterialShapes {
     mirroring: true,
   ).normalized();
 
+  static final clamShell = _customPolygon([
+    const _PointNRound(Point(0.171, 0.841), CornerRounding(radius: 0.159)),
+    const _PointNRound(Point(-0.02, 0.5), CornerRounding(radius: 0.140)),
+    const _PointNRound(Point(0.17, 0.159), CornerRounding(radius: 0.159)),
+  ], 2).normalized();
+
+  static final pentagon = _customPolygon(
+    [
+      const _PointNRound(Point(0.5, -0.009), CornerRounding(radius: 0.172)),
+      const _PointNRound(Point(1.03, 0.365), CornerRounding(radius: 0.164)),
+      const _PointNRound(Point(0.828, 0.97), CornerRounding(radius: 0.169)),
+    ],
+    1,
+    mirroring: true,
+  ).normalized();
+
+  static final gem = _customPolygon(
+    [
+      const _PointNRound(
+        Point(0.499, 1.023),
+        CornerRounding(radius: 0.241, smoothing: 0.778),
+      ),
+      const _PointNRound(Point(-0.005, 0.792), CornerRounding(radius: 0.208)),
+      const _PointNRound(Point(0.073, 0.258), CornerRounding(radius: 0.228)),
+      const _PointNRound(Point(0.433, -0), CornerRounding(radius: 0.491)),
+    ],
+    1,
+    mirroring: true,
+  ).normalized();
+
+  static final sunny = RoundedPolygon.star(
+    numVerticesPerRadius: 8,
+    innerRadius: 0.8,
+    rounding: const CornerRounding(radius: 0.15),
+  ).normalized();
+
+  static final verySunny = _customPolygon([
+    const _PointNRound(Point(0.5, 1.080), CornerRounding(radius: 0.085)),
+    const _PointNRound(Point(0.358, 0.843), CornerRounding(radius: 0.085)),
+  ], 8).normalized();
+
+  static final cookie4Sided = _customPolygon([
+    const _PointNRound(Point(1.237, 1.236), CornerRounding(radius: 0.258)),
+    const _PointNRound(Point(0.5, 0.918), CornerRounding(radius: 0.233)),
+  ], 4).normalized();
+
+  static final cookie7Sided = RoundedPolygon.star(
+    numVerticesPerRadius: 7,
+    innerRadius: 0.75,
+    rounding: _cornerRound50,
+  ).transformed(_rotated(_negative90Radians)).normalized();
+
+  static final clover8Leaf = _customPolygon([
+    const _PointNRound(Point(0.5, 0.036)),
+    const _PointNRound(Point(0.758, -0.101), CornerRounding(radius: 0.209)),
+  ], 8).normalized();
+
+  static final softBurst = _customPolygon([
+    const _PointNRound(Point(0.193, 0.277), CornerRounding(radius: 0.053)),
+    const _PointNRound(Point(0.176, 0.055), CornerRounding(radius: 0.053)),
+  ], 10).normalized();
+
+  static final flower = _customPolygon(
+    [
+      const _PointNRound(Point(0.370, 0.187)),
+      const _PointNRound(Point(0.416, 0.049), CornerRounding(radius: 0.381)),
+      const _PointNRound(Point(0.479, 0.001), CornerRounding(radius: 0.095)),
+    ],
+    8,
+    mirroring: true,
+  ).normalized();
+
+  static final puffy = _customPolygon(
+    [
+      const _PointNRound(Point(0.5, 0.053)),
+      const _PointNRound(Point(0.545, -0.04), CornerRounding(radius: 0.405)),
+      const _PointNRound(Point(0.670, -0.035), CornerRounding(radius: 0.426)),
+      const _PointNRound(Point(0.717, 0.066), CornerRounding(radius: 0.574)),
+      const _PointNRound(Point(0.722, 0.128)),
+      const _PointNRound(Point(0.777, 0.002), CornerRounding(radius: 0.36)),
+      const _PointNRound(Point(0.914, 0.149), CornerRounding(radius: 0.66)),
+      const _PointNRound(Point(0.926, 0.289), CornerRounding(radius: 0.66)),
+      const _PointNRound(Point(0.881, 0.346)),
+      const _PointNRound(Point(0.940, 0.344), CornerRounding(radius: 0.126)),
+      const _PointNRound(Point(1.003, 0.437), CornerRounding(radius: 0.255)),
+    ],
+    2,
+    mirroring: true,
+  ).transformed((x, y) => (x, y * 0.742)).normalized();
+
+  static final puffyDiamond = _customPolygon(
+    [
+      const _PointNRound(Point(0.87, 0.13), CornerRounding(radius: 0.146)),
+      const _PointNRound(Point(0.818, 0.357)),
+      const _PointNRound(Point(1, 0.332), CornerRounding(radius: 0.853)),
+    ],
+    4,
+    mirroring: true,
+  ).normalized();
+
+  static final bun = _customPolygon(
+    [
+      const _PointNRound(Point(0.796, 0.5)),
+      const _PointNRound(Point(0.853, 0.518), CornerRounding(radius: 1)),
+      const _PointNRound(Point(0.992, 0.631), CornerRounding(radius: 1)),
+      const _PointNRound(Point(0.968, 1), CornerRounding(radius: 1)),
+    ],
+    2,
+    mirroring: true,
+  ).normalized();
+
   static RoundedPolygon _customPolygon(
     List<_PointNRound> pnr,
     int reps, {

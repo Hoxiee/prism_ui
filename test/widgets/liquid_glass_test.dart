@@ -123,11 +123,8 @@ void main() {
                   height: 62,
                   child: FloatingNavigationBar(
                     destinations: const [
-                      NavigationDockDestination(
-                        glyph: Glyphs.close,
-                        label: 'One',
-                      ),
-                      NavigationDockDestination(
+                      NavigationDestination(glyph: Glyphs.close, label: 'One'),
+                      NavigationDestination(
                         glyph: Glyphs.arrowBack,
                         label: 'Two',
                       ),

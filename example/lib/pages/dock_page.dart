@@ -41,9 +41,9 @@ class _DockPageState extends State<DockPage> {
 
   int get _index => _selected.clamp(0, _items.length - 1);
 
-  List<NavigationDockDestination> get _dock => [
+  List<NavigationDestination> get _dock => [
     for (final (index, (label, glyph)) in _items.indexed)
-      NavigationDockDestination(
+      NavigationDestination(
         glyph: glyph,
         label: label,
         id: label,
@@ -119,15 +119,7 @@ class _DockPageState extends State<DockPage> {
           child: Panel(
             child: AnimatedNavigationBar(
               labelBehavior: _labels,
-              destinations: [
-                for (final (index, (label, glyph)) in _items.indexed)
-                  NavigationBarEntry(
-                    id: label,
-                    icon: GlyphIcon(glyph),
-                    label: label,
-                    group: index >= 2 ? 1 : 0,
-                  ),
-              ],
+              destinations: _dock,
               selectedIndex: _index,
               onSelected: (index) => setState(() => _selected = index),
             ),

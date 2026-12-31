@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/focus.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/list_leading_space.dart';
 import 'package:prism_ui/metrics.dart';
@@ -12,7 +13,6 @@ import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
 
-import 'fade_box.dart';
 import 'list.dart';
 import 'press_surface.dart';
 import 'text.dart';
@@ -108,8 +108,8 @@ class Card extends StatelessWidget {
     this.onPressed,
     this.radius,
     this.padding,
-    this.enterAnimated = false,
     this.shape,
+    this.stateShapes,
     this.isError = false,
     this.enterActionsOnRight = false,
     this.statesController,
@@ -122,7 +122,6 @@ class Card extends StatelessWidget {
 
   /// Ignores presses in the enabled colors, so toggling it animates nothing.
   final bool inert;
-  final bool enterAnimated;
   final bool enterActionsOnRight;
 
   /// A selected card keeps its fill unless [fillsSelection]; callers mark it.
@@ -141,6 +140,7 @@ class Card extends StatelessWidget {
   final EdgeInsets? padding;
   final double? radius;
   final OutlinedBorder? shape;
+  final StateShapes? stateShapes;
   final WidgetStatesController? statesController;
 
   static const minimumSize = Size(64, 40);
@@ -182,12 +182,10 @@ class Card extends StatelessWidget {
     return (text: colorScheme.onSurfaceVariant, icon: colorScheme.primary);
   }
 
-  Color _unselectedFill(
-    BuildContext context,
-    SurfaceLevel level,
-    ColorScheme colorScheme,
-  ) {
-    final fill = level.colorOf(colorScheme);
+  /// The fill a card rests on at the current surface level.
+  static Color restingFillOf(BuildContext context) {
+    final level = context.raisedSurfaceLevel;
+    final fill = level.colorOf(context.colorScheme);
     return level == SurfaceLevel.card
         ? CardFillScope.apply(context, fill)
         : fill;
@@ -201,15 +199,15 @@ class Card extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final content = _contentColorsOf(theme.colorScheme);
-    final card = _held
+    return _held
         ? _HeldOverlay(
             statesController: statesController,
             shape: shape ?? AppShape.all(radius ?? AppCorner.md),
+            stateShapes: stateShapes,
             color: content.text,
             builder: (states) => _surface(context, states),
           )
         : _surface(context, statesController);
-    return enterAnimated ? FadeScaleEnterBox(child: card) : card;
   }
 
   Widget _surface(BuildContext context, WidgetStatesController? states) {
@@ -222,9 +220,10 @@ class Card extends StatelessWidget {
         (true, _) => colorScheme.errorContainer,
         (_, true) => colorScheme.primary,
         _ when _held => colorScheme.secondaryContainer.opacity80,
-        _ => fill ?? _unselectedFill(context, level, colorScheme),
+        _ => fill ?? restingFillOf(context),
       },
       shape: shape ?? AppShape.all(radius ?? AppCorner.md),
+      stateShapes: stateShapes,
       inkColor: _filled || _held ? content.text : null,
       ringColor: isError ? colorScheme.error : null,
       padding: padding ?? EdgeInsets.zero,
@@ -285,12 +284,14 @@ class _HeldOverlay extends StatefulWidget {
   const _HeldOverlay({
     required this.statesController,
     required this.shape,
+    required this.stateShapes,
     required this.color,
     required this.builder,
   });
 
   final WidgetStatesController? statesController;
   final OutlinedBorder shape;
+  final StateShapes? stateShapes;
   final Color color;
   final Widget Function(WidgetStatesController states) builder;
 
@@ -319,6 +320,26 @@ class _HeldOverlayState extends State<_HeldOverlay> {
     return states.contains(WidgetState.focused) ? _focusAlpha : 0;
   }
 
+  OutlinedBorder _shapeOf(BuildContext context, Set<WidgetState> states) {
+    final stateShapes = widget.stateShapes;
+    if (stateShapes == null) {
+      return widget.shape;
+    }
+    if (states.contains(WidgetState.pressed)) {
+      return stateShapes.pressed;
+    }
+    final ringed =
+        states.contains(WidgetState.focused) &&
+        (RemoteFocusAdapter.isEnabledOf(context) ||
+            FocusMovedByKey.instance.value);
+    if (ringed) {
+      return stateShapes.focused;
+    }
+    return states.contains(WidgetState.hovered)
+        ? stateShapes.hovered
+        : widget.shape;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -329,14 +350,15 @@ class _HeldOverlayState extends State<_HeldOverlay> {
             child: ListenableBuilder(
               listenable: _states,
               builder: (context, _) {
-                final alpha = _alphaOf(_states.value);
+                final states = _states.value;
+                final alpha = _alphaOf(states);
                 if (alpha == 0) {
                   return const SizedBox.shrink();
                 }
                 return DecoratedBox(
                   key: Card.heldOverlayKey,
                   decoration: ShapeDecoration(
-                    shape: widget.shape,
+                    shape: _shapeOf(context, states),
                     color: widget.color.withValues(alpha: alpha),
                   ),
                 );

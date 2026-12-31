@@ -5,7 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/motion.dart';
 import 'package:prism_ui/sheet_navigator.dart';
 
-const arrivalHoldLimit = Duration(milliseconds: 50);
+/// Most of what a page reads as it opens is in by then, and a push that starts
+/// this late still follows the tap.
+const arrivalHoldLimit = Duration(milliseconds: 100);
 
 /// Starts a push transition one frame after the page is first built, so a long
 /// first build does not swallow the start of the transition.

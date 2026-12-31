@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, immutable;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/color_scheme.dart';
+import 'package:prism_ui/scroll_behavior.dart' show isTouchPlatform;
 import 'package:prism_ui/surface.dart';
 
 export 'package:prism_ui/color_scheme.dart';
@@ -95,8 +96,6 @@ ColorScheme _defaultScheme(Brightness brightness) =>
   TargetPlatform platform, {
   bool display = false,
 }) => switch (platform) {
-  TargetPlatform.android ||
-  TargetPlatform.fuchsia => (family: 'Roboto', fallback: null),
   // Apple switches between SF Pro Display and Text at 20 pt.
   TargetPlatform.iOS => (
     family: display ? 'CupertinoSystemDisplay' : 'CupertinoSystemText',
@@ -105,6 +104,7 @@ ColorScheme _defaultScheme(Brightness brightness) =>
   TargetPlatform.macOS => (family: '.AppleSystemUIFont', fallback: null),
   TargetPlatform.windows => (family: 'Segoe UI', fallback: null),
   TargetPlatform.linux => (family: 'Roboto', fallback: _linuxFallback),
+  _ => (family: 'Roboto', fallback: null),
 };
 
 /// What a [Tooltip] draws its box with; an app maps its own tooltip style here
@@ -142,12 +142,7 @@ class ThemeData {
     final scheme =
         colorScheme ?? _defaultScheme(brightness ?? Brightness.light);
     final effectivePlatform = platform ?? defaultTargetPlatform;
-    final desktop = switch (effectivePlatform) {
-      TargetPlatform.macOS ||
-      TargetPlatform.windows ||
-      TargetPlatform.linux => true,
-      _ => false,
-    };
+    final desktop = !isTouchPlatform(effectivePlatform);
     return ThemeData._(
       colorScheme: scheme,
       platform: effectivePlatform,
@@ -250,7 +245,6 @@ class ThemeData {
   /// A new [colorScheme] takes its own elevated scheme and page color.
   ThemeData copyWith({
     ColorScheme? colorScheme,
-    Brightness? brightness,
     TargetPlatform? platform,
     String? fontFamily,
     List<String>? fontFamilyFallback,

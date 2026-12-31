@@ -37,9 +37,7 @@ class _ChildScrollOffsetEstimation {
     required this.offset,
     required this.extent,
     required this.precedingScrollExtent,
-    required this.revealingRect,
     required this.alignment,
-    required this.childObstructionExtent,
   });
 
   final int index;
@@ -50,11 +48,7 @@ class _ChildScrollOffsetEstimation {
 
   final double precedingScrollExtent;
 
-  final bool revealingRect;
-
   final double alignment;
-
-  final ChildObstructionExtent childObstructionExtent;
 
   double? viewportScrollOffset;
 }
@@ -100,24 +94,20 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
 
   @override
   double? childScrollOffset(covariant RenderObject child) {
+    final offsetToRevealContext = OffsetToRevealContext.current();
+    if (offsetToRevealContext == null) {
+      return super.childScrollOffset(child);
+    }
+
     for (var c = firstChild; c != null; c = childAfter(c)) {
       if (child == c) {
         return super.childScrollOffset(child);
       }
     }
 
-    final offsetToRevealContext = OffsetToRevealContext.current();
-    if (offsetToRevealContext == null) {
-      return super.childScrollOffset(child);
-    }
-
     final index = indexOf(child as RenderBox);
 
     assert(offsetToRevealContext.viewport == getViewport());
-
-    if (offsetToRevealContext.estimationOnly == true) {
-      return _extentManager.offsetForIndex(index);
-    }
 
     double getActualPrecedingScrollExtent() {
       final viewport = getViewport()!;
@@ -161,19 +151,15 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
     }
 
     final precedingScrollExtent = getActualPrecedingScrollExtent();
-    if (constraints.precedingScrollExtent != precedingScrollExtent) {}
 
     _childScrollOffsetEstimation = _ChildScrollOffsetEstimation(
       index: index,
       offset: _extentManager.offsetForIndex(index),
       extent: _extentManager.getExtent(index),
       precedingScrollExtent: precedingScrollExtent,
-      revealingRect: offsetToRevealContext.rect != null,
       alignment: offsetToRevealContext.alignment,
-      childObstructionExtent: child.getParentChildObstructionExtent(),
     );
 
-    assert(offsetToRevealContext.estimationOnly == false);
     offsetToRevealContext.registerOffsetResolvedCallback((value) {
       final offset = value.offset;
       final position = getViewport()!.offset as ScrollPosition;
@@ -528,22 +514,8 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
           correction +=
               layoutPass.initialScrollPosition - currentScrollPosition;
 
-          if (!estimation.revealingRect) {
-            final childAlignmentWithinViewport = estimation.alignment;
-
-            final extentDifference = paintExtentOf(c) - estimation.extent;
-            correction += extentDifference * childAlignmentWithinViewport;
-
-            final obstructionExtentDifference =
-                c.getParentChildObstructionExtent() -
-                estimation.childObstructionExtent;
-            correction -=
-                obstructionExtentDifference.leading *
-                (1.0 - childAlignmentWithinViewport);
-            correction +=
-                obstructionExtentDifference.trailing *
-                childAlignmentWithinViewport;
-          }
+          final extentDifference = paintExtentOf(c) - estimation.extent;
+          correction += extentDifference * estimation.alignment;
 
           final position = getViewport()!.offset as ScrollPosition;
 
@@ -699,26 +671,14 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
     return res;
   }
 
-  double getOffsetToReveal(
-    int index,
-    double alignment, {
-    required bool estimationOnly,
-    Rect? rect,
-  }) {
+  double getOffsetToReveal(int index, double alignment) {
     final renderObject = _FakeRenderObject(
       parent: this,
       index: index,
       extent: _extentManager.getExtent(index),
     );
     final viewport = getViewport()!;
-    return viewport
-        .getOffsetToRevealExt(
-          renderObject,
-          alignment,
-          esimationOnly: estimationOnly,
-          rect: rect,
-        )
-        .offset;
+    return viewport.getOffsetToRevealExt(renderObject, alignment).offset;
   }
 }
 

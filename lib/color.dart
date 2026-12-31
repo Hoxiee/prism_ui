@@ -37,7 +37,7 @@ enum ColorContrast {
 ColorScheme seededColorScheme({
   required Color seedColor,
   required Brightness brightness,
-  ColorStyle style = ColorStyle.vivid,
+  required ColorStyle style,
   ColorContrast contrast = ColorContrast.standard,
 }) {
   final dark = brightness == Brightness.dark;

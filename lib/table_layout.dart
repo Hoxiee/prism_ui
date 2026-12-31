@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -94,6 +95,7 @@ Map<String, double> resizedTableColumns(
   };
 }
 
+/// Follows [widths] in layout alone, so a dragged edge builds no row again.
 class TableCells extends StatelessWidget {
   const TableCells({
     super.key,
@@ -105,7 +107,7 @@ class TableCells extends StatelessWidget {
   });
 
   final List<TableColumn> columns;
-  final List<double> widths;
+  final ValueListenable<List<double>> widths;
   final double height;
   final double inset;
   final List<Widget> cells;
@@ -126,19 +128,41 @@ class TableCells extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       height: height,
-      child: Row(
+      child: CustomMultiChildLayout(
+        delegate: _CellsLayout(widths, Directionality.of(context)),
         children: [
           for (final (index, cell) in cells.indexed)
-            // Sized whole, a cell keeps a change of its content from the row.
-            SizedBox(
-              width: widths[index],
-              height: height,
-              child: _cell(columns[index], cell),
-            ),
+            LayoutId(id: index, child: _cell(columns[index], cell)),
         ],
       ),
     );
   }
+}
+
+class _CellsLayout extends MultiChildLayoutDelegate {
+  _CellsLayout(this.widths, this.direction) : super(relayout: widths);
+
+  final ValueListenable<List<double>> widths;
+  final TextDirection direction;
+
+  @override
+  void performLayout(Size size) {
+    var start = 0.0;
+    for (final (index, width) in widths.value.indexed) {
+      // Sized whole, a cell keeps a change of its content from the row.
+      layoutChild(index, BoxConstraints.tight(Size(width, size.height)));
+      final left = switch (direction) {
+        TextDirection.ltr => start,
+        TextDirection.rtl => size.width - start - width,
+      };
+      positionChild(index, Offset(left, 0));
+      start += width;
+    }
+  }
+
+  @override
+  bool shouldRelayout(_CellsLayout oldDelegate) =>
+      widths != oldDelegate.widths || direction != oldDelegate.direction;
 }
 
 class TableColumnResizer extends StatelessWidget {
@@ -153,7 +177,7 @@ class TableColumnResizer extends StatelessWidget {
   });
 
   final List<TableColumn> columns;
-  final List<double> widths;
+  final ValueListenable<List<double>> widths;
   final void Function(int boundary, double delta) onResize;
   final VoidCallback onResizeEnd;
   final VoidCallback onReset;
@@ -162,25 +186,34 @@ class TableColumnResizer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    final handles = <Widget>[];
-    var edge = 0.0;
-    for (var boundary = 0; boundary < columns.length - 1; boundary++) {
-      edge += widths[boundary];
-      handles.add(
-        PositionedDirectional(
-          start: edge - _resizeHandleWidth / 2,
-          top: 0,
-          bottom: 0,
-          width: _resizeHandleWidth,
-          child: _ResizeHandle(
-            onDrag: (delta) => onResize(boundary, delta * direction),
-            onDragEnd: onResizeEnd,
-            onReset: onReset,
-          ),
+    final handles = [
+      for (var boundary = 0; boundary < columns.length - 1; boundary++)
+        _ResizeHandle(
+          onDrag: (delta) => onResize(boundary, delta * direction),
+          onDragEnd: onResizeEnd,
+          onReset: onReset,
         ),
-      );
-    }
-    return Stack(children: [child, ...handles]);
+    ];
+    return ValueListenableBuilder(
+      valueListenable: widths,
+      builder: (_, widths, child) {
+        var edge = 0.0;
+        return Stack(
+          children: [
+            child!,
+            for (final (boundary, handle) in handles.indexed)
+              PositionedDirectional(
+                start: (edge += widths[boundary]) - _resizeHandleWidth / 2,
+                top: 0,
+                bottom: 0,
+                width: _resizeHandleWidth,
+                child: handle,
+              ),
+          ],
+        );
+      },
+      child: child,
+    );
   }
 }
 

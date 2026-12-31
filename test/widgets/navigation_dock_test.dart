@@ -19,10 +19,7 @@ void main() {
             child: FloatingNavigationBar(
               destinations: [
                 for (final i in tabs)
-                  NavigationDockDestination(
-                    glyph: Glyphs.close,
-                    label: 'Tab $i',
-                  ),
+                  NavigationDestination(glyph: Glyphs.close, label: 'Tab $i'),
               ],
               selectedIndex: 0,
               onSelected: selected.add,
@@ -58,5 +55,92 @@ void main() {
     await retained.up();
     await tester.pumpAndSettle();
     expect(selected, [1]);
+  });
+
+  testWidgets('a held destination follows its id when its slot moves', (
+    tester,
+  ) async {
+    final selected = <int>[];
+    Future<void> pump(List<String> labels) => tester.pumpWidget(
+      TestApp(
+        child: Center(
+          child: SizedBox(
+            width: 320,
+            height: 62,
+            child: FloatingNavigationBar(
+              destinations: [
+                for (final label in labels)
+                  NavigationDestination(
+                    id: label,
+                    glyph: Glyphs.pin,
+                    label: label,
+                  ),
+              ],
+              selectedIndex: 0,
+              onSelected: selected.add,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await pump(['One', 'Two', 'Three']);
+    await tester.pumpAndSettle();
+    final press = await tester.startGesture(tester.getCenter(find.text('Two')));
+    await pump(['One', 'Three', 'Two']);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(selected, [2]);
+  });
+
+  testWidgets('a drag held still within a wide destination stays on it, past '
+      'the midpoint to a narrow one', (tester) async {
+    const labels = ['Dashboard', 'Apps', 'Requests', 'Profiles', 'Tools'];
+    final selected = <int>[];
+    await tester.pumpWidget(
+      TestApp(
+        child: Center(
+          child: SizedBox(
+            width: 360,
+            height: 62,
+            child: FloatingNavigationBar(
+              destinations: [
+                for (final label in labels)
+                  NavigationDestination(glyph: Glyphs.close, label: label),
+              ],
+              selectedIndex: 4,
+              onSelected: selected.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(find.byType(FloatingNavigationBar));
+    final lenses = NavigationDock.restingLensesOf(bar.width, [
+      for (final label in labels) label.length * 10.0,
+    ]);
+    final (wide, narrow) = (lenses[0], lenses[1]);
+    final edge = (wide.start + wide.width + narrow.start) / 2;
+    final midpoint =
+        (wide.start + wide.width / 2 + narrow.start + narrow.width / 2) / 2;
+    expect(edge - midpoint, greaterThan(2));
+
+    final drag = await tester.startGesture(
+      Offset(bar.left + wide.start + wide.width / 2, bar.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    for (var step = 1; step <= 20; step++) {
+      final from = wide.start + wide.width / 2;
+      await drag.moveTo(
+        Offset(bar.left + from + (edge - 1 - from) * step / 20, bar.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(selected, [0]);
   });
 }

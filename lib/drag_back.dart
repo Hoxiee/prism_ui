@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/motion.dart';
 import 'package:prism_ui/page_swipe.dart';
+import 'package:prism_ui/rubber_band.dart';
 
 /// iOS 27's interactive pop, as measured on the simulator: the page trails
 /// the finger on a stiff spring, pops when the distance dragged plus the
@@ -28,7 +29,7 @@ const double _flickSpeed = 1.5;
 const double _flickRampStart = 1;
 const double _flickBoost = 4.25;
 const double _touchSlop = 30;
-const double _rubberStiffness = 0.55;
+const double _claimRatio = 2;
 const double _rubberReach = 0.5;
 const double _dragEdge = 1e-6;
 
@@ -81,6 +82,11 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
   @protected
   bool get dragBackDownward => false;
 
+  /// The text direction whose reading end the page leaves toward.
+  @protected
+  TextDirection dragBackDirectionOf(BuildContext context) =>
+      Directionality.of(context);
+
   @protected
   double dragBackSlopOf(
     PointerDeviceKind kind,
@@ -95,6 +101,32 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
     };
   }
 
+  /// Whether a touch that has gone from [before] to [now] since the press is a
+  /// drag back, though the page only follows it past [dragBackSlopOf]. iOS too
+  /// settles this first, or a list with its shorter slop takes slanted drags.
+  bool _claimsDragBack(
+    Offset before,
+    Offset now,
+    DeviceGestureSettings? settings,
+  ) {
+    final slop = computeHitSlop(PointerDeviceKind.touch, settings);
+    final double controlSlop;
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.iOS:
+        controlSlop = slop;
+      case TargetPlatform.android || TargetPlatform.fuchsia:
+        // Text selection ignores the settings; on iOS it yields to any drag.
+        controlSlop = math.max(slop, kTouchSlop);
+      case TargetPlatform.linux ||
+          TargetPlatform.macOS ||
+          TargetPlatform.windows:
+        return false;
+    }
+    return before.dx > controlSlop &&
+        now.dx > _claimRatio * slop &&
+        now.dx > _claimRatio * now.dy.abs();
+  }
+
   /// How far the page has been pulled past where it rests, as a share of the
   /// width; iOS lets a drag toward the leading end stretch it there.
   ValueListenable<double> get dragBackOverdrag => _dragBackOverdrag;
@@ -105,12 +137,7 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
     final width = _dragBackExtent.width;
     final reach = _rubberReach * width;
     final dx = translation.dx;
-    return Offset(
-      dx >= 0
-          ? math.min(dx, width)
-          : -(1 - 1 / (_rubberStiffness * -dx / reach + 1)) * reach,
-      0,
-    );
+    return Offset(dx >= 0 ? math.min(dx, width) : rubberBand(dx, reach), 0);
   }
 
   @protected
@@ -418,7 +445,7 @@ class _DragBackDetectorState extends State<_DragBackDetector> {
     super.dispose();
   }
 
-  double get _towardEnd => switch (Directionality.of(context)) {
+  double get _towardEnd => switch (widget.route.dragBackDirectionOf(context)) {
     TextDirection.rtl => -1,
     TextDirection.ltr => 1,
   };
@@ -436,7 +463,9 @@ class _DragBackDetectorState extends State<_DragBackDetector> {
       );
     }
     if (canDragBack) {
-      _directed.towardEnd = _towardEnd;
+      _directed
+        ..towardEnd = _towardEnd
+        ..scrollSettings = MediaQuery.maybeGestureSettingsOf(context);
       _recognizer.addPointer(event);
     }
   }
@@ -482,6 +511,7 @@ class _DragBackDetectorState extends State<_DragBackDetector> {
   Widget build(BuildContext context) {
     return Listener(
       onPointerDown: _handlePointerDown,
+      onPointerMove: _directed.handleMoveAhead,
       behavior: HitTestBehavior.translucent,
       child: widget.child,
     );
@@ -491,7 +521,15 @@ class _DragBackDetectorState extends State<_DragBackDetector> {
 mixin _DragBackRecognizer on GestureRecognizer {
   double towardEnd = 1;
 
+  /// Kept apart from [gestureSettings], which would also change how far a
+  /// release must have moved to count as a fling.
+  DeviceGestureSettings? scrollSettings;
+
   Axis? get axis;
+
+  /// Called with each move before any recognizer handles it, as a list under
+  /// the pointer would otherwise win a move that takes both past their slop.
+  void handleMoveAhead(PointerMoveEvent event) {}
 }
 
 // Desktop text fields select with a pan, which accepts past the pan slop.
@@ -503,9 +541,35 @@ class _DragBackGestureRecognizer extends HorizontalDragGestureRecognizer
   }
 
   final DragBackRouteMixin<dynamic> route;
+  PointerDownEvent? _down;
 
   @override
   Axis get axis => Axis.horizontal;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _down = event;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleMoveAhead(PointerMoveEvent event) {
+    final down = _down;
+    if (down == null ||
+        event.pointer != down.pointer ||
+        event.kind != PointerDeviceKind.touch) {
+      return;
+    }
+    Offset logical(Offset moved) => Offset(moved.dx * towardEnd, moved.dy);
+    final now = event.position - down.position;
+    if (route._claimsDragBack(
+      logical(now - event.delta),
+      logical(now),
+      scrollSettings,
+    )) {
+      resolvePointer(event.pointer, GestureDisposition.accepted);
+    }
+  }
 
   @override
   bool hasSufficientGlobalDistanceToAccept(

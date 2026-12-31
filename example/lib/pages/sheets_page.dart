@@ -36,7 +36,7 @@ class SheetsPage extends StatelessWidget {
         spacing: 12,
         children: [
           Text('Sheet page $depth', style: AppTextStyle.title2.of(context)),
-          const Note('Pages push inside the sheet and resize it.'),
+          const Note('Pages push inside the sheet.'),
           for (var i = 0; i < depth * 2; i++) Text('Row ${i + 1}'),
           FilledButton(
             onPressed: () => showNestedSheet<void>(
@@ -128,7 +128,7 @@ class SheetsPage extends StatelessWidget {
                 key: const ValueKey('sheet-showExtend-forceFull'),
                 onPressed: () => showExtend<void>(
                   context,
-                  props: const ExtendProps(forceFull: true),
+                  forceFull: true,
                   builder: (context) => _body(context, 'forceFull page'),
                 ),
                 child: const Text('showExtend forceFull'),

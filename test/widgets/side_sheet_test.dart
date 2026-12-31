@@ -4,8 +4,13 @@ import 'package:prism_ui/prism_ui.dart';
 import '../helpers/host_scaffold.dart';
 import '../helpers/test_app.dart';
 
-Widget _opener({required ValueSetter<BuildContext> onPressed}) {
+Widget _opener({
+  required ValueSetter<BuildContext> onPressed,
+  TextDirection direction = TextDirection.ltr,
+}) {
   return HostApp(
+    builder: (_, child) =>
+        Directionality(textDirection: direction, child: child!),
     home: HostScaffold(
       body: Builder(
         builder: (context) {
@@ -170,5 +175,31 @@ void main() {
       tester.view.physicalSize.height / tester.view.devicePixelRatio,
     );
     semantics.dispose();
+  });
+
+  testWidgets('the side sheet drags right to close where text runs right to '
+      'left', (tester) async {
+    await tester.pumpWidget(
+      _opener(
+        onPressed: (context) => showModalSideSheet<void>(
+          context: context,
+          builder: (_) => const Center(child: Text('Side')),
+        ),
+        direction: TextDirection.rtl,
+      ),
+    );
+    await tester.tap(find.text('Open sheet'));
+    await tester.pumpAndSettle();
+
+    Future<void> drag(double dx) async {
+      const duration = Duration(seconds: 1);
+      await tester.timedDrag(find.text('Side'), Offset(dx, 0), duration);
+      await tester.pumpAndSettle();
+    }
+
+    await drag(-220);
+    expect(find.text('Side'), findsOneWidget);
+    await drag(220);
+    expect(find.text('Side'), findsNothing);
   });
 }

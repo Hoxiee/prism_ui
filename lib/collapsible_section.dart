@@ -1,91 +1,87 @@
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/builder.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/item_position.dart';
+import 'package:prism_ui/list.dart';
+import 'package:prism_ui/pinned_header.dart';
 import 'package:prism_ui/prism_list.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
-import 'package:prism_ui/text_style.dart';
 import 'package:prism_ui/theme_data.dart';
-import 'package:prism_ui/typography.dart';
 
 import 'inherited.dart';
 
-/// A titled section whose header folds its entries away. The entries unfold
-/// with the section as [UnfoldMotion] moves them.
-class SliverCollapsibleSection extends StatelessWidget {
-  final String label;
-  final int itemCount;
-  final IndexedWidgetBuilder itemBuilder;
-  final bool collapsible;
-  final bool initiallyExpanded;
+/// What an open group keeps clear of the rows beside it.
+const collapsibleGroupGap = 12.0;
+const _entryIndent = 16.0;
 
-  const SliverCollapsibleSection({
-    super.key,
-    required this.label,
-    required this.itemCount,
-    required this.itemBuilder,
-    this.collapsible = true,
-    this.initiallyExpanded = true,
-  });
-
-  static const _groupKey = Object();
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverCollapsibleGroups(
-      groups: [
-        CollapsibleGroup(key: _groupKey, label: label, itemCount: itemCount),
-      ],
-      itemBuilder: (context, _, index) => itemBuilder(context, index),
-      collapsible: collapsible,
-      initiallyExpanded: initiallyExpanded,
-    );
-  }
+/// The padding of an entry in a [SliverCollapsibleGroups], which sets it in
+/// from the header it unfolds under.
+EdgeInsetsGeometry collapsibleEntryPaddingOf(
+  BuildContext context, {
+  required bool hasTrailing,
+}) {
+  final insets = context.listInsets;
+  return EdgeInsetsDirectional.only(
+    start: insets.leading + _entryIndent,
+    end: hasTrailing ? insets.trailing : insets.leading,
+  );
 }
 
 class CollapsibleGroup {
   /// Keeps whether the group is open while the groups around it change.
   final Object key;
   final String label;
+
+  /// What the header ends in, such as a count or what is picked in the group.
+  final String value;
   final int itemCount;
 
-  /// Takes the gap before the label only while it lays out wider than
-  /// nothing, so it can load what it shows on its own.
-  final Widget? leading;
-  final Widget? trailing;
+  /// Holds until the user opens or folds the group.
+  final bool initiallyOpen;
+
+  /// Attached while the group is open and at rest.
+  final ListController? listController;
 
   const CollapsibleGroup({
     required this.key,
     required this.label,
+    required this.value,
     required this.itemCount,
-    this.leading,
-    this.trailing,
+    this.initiallyOpen = false,
+    this.listController,
   });
 }
 
-/// Folds each of [groups] under its header as [SliverCollapsibleSection]
-/// does, building only the headers and entries in view.
+/// The groups the user opened and folded. Held by the page, so that a list
+/// taken down for a search comes back as it was.
+class CollapsibleGroupsMemory {
+  final _open = <Object, bool>{};
+
+  bool isOpen(CollapsibleGroup group) =>
+      _open[group.key] ?? group.initiallyOpen;
+}
+
+/// A run of rows that each unfold a group's entries. An open group stands
+/// apart from the run as a card of its own, its header pinned over its
+/// entries, as [UnfoldMotion] moves them.
+///
+/// Builds only the entries in view but a sliver per group, so it suits a
+/// page's few categories. The header pins under a pinned sliver before it.
 class SliverCollapsibleGroups extends StatefulWidget {
   final List<CollapsibleGroup> groups;
   final Widget Function(BuildContext context, int group, int index) itemBuilder;
-  final bool collapsible;
-  final bool initiallyExpanded;
-
-  final double estimatedItemExtent;
+  final CollapsibleGroupsMemory memory;
 
   const SliverCollapsibleGroups({
     super.key,
     required this.groups,
     required this.itemBuilder,
-    this.collapsible = true,
-    this.initiallyExpanded = false,
-    this.estimatedItemExtent = SliverPrismList.defaultEstimatedItemExtent,
+    required this.memory,
   });
 
   @override
@@ -95,389 +91,359 @@ class SliverCollapsibleGroups extends StatefulWidget {
 
 class _SliverCollapsibleGroupsState extends State<SliverCollapsibleGroups>
     with TickerProviderStateMixin {
-  static const _header = -1;
-  static const _unfolding = -2;
-
-  final _toggled = <Object>{};
-  final _controllers = <Object, AnimationController>{};
+  /// Held only while their groups move.
+  final _motions = <Object, AnimationController>{};
 
   /// Keys the entries the unfolding shows, so they move between it and the
   /// settled list without being built again at either end of the motion.
   final _entryKeys = <Object, List<GlobalKey>>{};
 
-  bool _isOpen(Object key, {required bool collapsible}) =>
-      !collapsible || widget.initiallyExpanded != _toggled.contains(key);
+  /// How far each open group has scrolled under its pinned header.
+  final _under = <Object, double>{};
 
-  void _dropGroup(Object key, {required bool dropKeys}) {
-    if (dropKeys) {
+  /// The gap last left before each group folding from its pinned header.
+  final _pinnedGaps = <Object, double>{};
+
+  void _dropMotion(Object key, {required bool open}) {
+    if (!open) {
       _entryKeys.remove(key);
     }
-    _controllers.remove(key)?.dispose();
-  }
-
-  void _move(Object key, {required bool open}) {
-    if (context.disableAnimations) {
-      _dropGroup(key, dropKeys: !open);
-      return;
-    }
-    final controller = _controllers[key] ??= AnimationController(
-      vsync: this,
-      value: open ? 0 : 1,
-    )..addStatusListener((status) => _settle(key, status));
-    UnfoldMotion.run(controller, open: open);
+    _pinnedGaps.remove(key);
+    _motions.remove(key)?.dispose();
   }
 
   void _settle(Object key, AnimationStatus status) {
-    if (status.isAnimating || !_controllers.containsKey(key)) {
+    if (status.isAnimating || !_motions.containsKey(key)) {
       return;
     }
-    _dropGroup(key, dropKeys: status.isDismissed);
-    setState(() {});
+    setState(() => _dropMotion(key, open: status.isCompleted));
   }
 
+  /// The gap closes above the header, which would draw it under the bar.
+  void _holdPinned(Object key) {
+    final last = _pinnedGaps[key];
+    if (last == null) {
+      return;
+    }
+    final gap = _distanceBefore(_indexOf(key));
+    Scrollable.of(context).position.correctBy(gap - last);
+    _pinnedGaps[key] = gap;
+  }
+
+  int _indexOf(Object key) =>
+      widget.groups.indexWhere((group) => group.key == key);
+
   void _toggle(Object key) {
-    setState(() {
-      if (!_toggled.remove(key)) {
-        _toggled.add(key);
-      }
-    });
-    _move(key, open: _isOpen(key, collapsible: widget.collapsible));
+    final index = _indexOf(key);
+    final open = !widget.memory.isOpen(widget.groups[index]);
+    final under = _under[key] ?? 0;
+    if (!open && under > 0) {
+      final position = Scrollable.of(context).position;
+      position.jumpTo(
+        math.max(position.minScrollExtent, position.pixels - under),
+      );
+      _pinnedGaps[key] = _distanceBefore(index);
+    }
+    setState(() => widget.memory._open[key] = open);
+    if (context.disableAnimations) {
+      _holdPinned(key);
+      _dropMotion(key, open: open);
+      return;
+    }
+    final motion = _motions[key] ??=
+        AnimationController(vsync: this, value: open ? 0 : 1)
+          ..addListener(() => _holdPinned(key))
+          ..addStatusListener((status) => _settle(key, status));
+    UnfoldMotion.run(motion, open: open);
   }
 
   @override
   void didUpdateWidget(SliverCollapsibleGroups oldWidget) {
     super.didUpdateWidget(oldWidget);
     final keys = {for (final group in widget.groups) group.key};
-    for (final key in {..._entryKeys.keys, ..._controllers.keys}) {
+    for (final key in {..._entryKeys.keys, ..._motions.keys}) {
       if (!keys.contains(key)) {
-        _dropGroup(key, dropKeys: true);
-      }
-    }
-    if (oldWidget.collapsible == widget.collapsible) {
-      return;
-    }
-    for (final group in widget.groups) {
-      final open = _isOpen(group.key, collapsible: widget.collapsible);
-      if (open != _isOpen(group.key, collapsible: oldWidget.collapsible)) {
-        _move(group.key, open: open);
+        _dropMotion(key, open: false);
       }
     }
   }
 
   @override
   void dispose() {
-    for (final controller in _controllers.values) {
-      controller.dispose();
+    for (final motion in _motions.values) {
+      motion.dispose();
     }
     super.dispose();
   }
 
+  double _unfoldOf(int index) {
+    if (index < 0 || index >= widget.groups.length) {
+      return 0;
+    }
+    final group = widget.groups[index];
+    return _motions[group.key]?.value ?? (widget.memory.isOpen(group) ? 1 : 0);
+  }
+
+  /// How far the group stands apart from the one before it, from 0 to 1.
+  double _apartBefore(int index) => index == 0 || index == widget.groups.length
+      ? 1
+      : math.max(_unfoldOf(index - 1), _unfoldOf(index));
+
+  Listenable _motionsOf(Iterable<int> indexes) => Listenable.merge([
+    for (final index in indexes)
+      if (index >= 0 && index < widget.groups.length)
+        ?_motions[widget.groups[index].key],
+  ]);
+
+  Widget _buildGap(int index) => AnimatedBuilder(
+    animation: _motionsOf([index - 1, index]),
+    builder: (_, _) =>
+        SliverToBoxAdapter(child: SizedBox(height: _gapBefore(index))),
+  );
+
+  /// What shows between the group and the one before it. A folded row keeps the
+  /// segment gap under itself until this opens and makes it the run's end.
+  double _distanceBefore(int index) {
+    final folded = _unfoldOf(index - 1) == 0;
+    final closed = folded ? listSegmentGapOf(context) : 0.0;
+    return closed + (collapsibleGroupGap - closed) * _apartBefore(index);
+  }
+
+  double _gapBefore(int index) =>
+      _apartBefore(index) == 0 ? 0 : _distanceBefore(index);
+
+  Widget _buildHeaderRow(int index, Widget row, double floating) =>
+      AnimatedBuilder(
+        animation: _motionsOf([index - 1, index, index + 1]),
+        builder: (_, child) {
+          final top = _apartBefore(index);
+          final open = _unfoldOf(index) > 0;
+          final bottom = open ? floating : _apartBefore(index + 1);
+          return ItemPositionProvider(
+            position: switch ((top > 0, bottom > 0 && !open)) {
+              (true, true) => ItemPosition.startAndEnd,
+              (true, false) => ItemPosition.start,
+              (false, true) => ItemPosition.end,
+              (false, false) => ItemPosition.middle,
+            },
+            child: ItemCornersProvider(top: top, bottom: bottom, child: child!),
+          );
+        },
+        child: row,
+      );
+
+  Widget _buildHeader(int index) {
+    final group = widget.groups[index];
+    final motion = _motions[group.key];
+    final open = widget.memory.isOpen(group);
+    final unfold =
+        motion ?? (open ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation);
+    return _PinnedGroupHeader(
+      rowsUnder: open && motion == null,
+      onUnder: (under) => _under[group.key] = under,
+      builder: (floating) => _buildHeaderRow(
+        index,
+        MemoBuilder(
+          inputs: [group.label, group.value, open, unfold, floating > 0],
+          builder: (_) => _GroupRow(
+            label: group.label,
+            value: group.value,
+            open: open,
+            unfold: unfold,
+            separated: floating == 0,
+            onPressed: () => _toggle(group.key),
+          ),
+        ),
+        floating,
+      ),
+    );
+  }
+
   Widget _buildEntry(BuildContext context, int group, int index) {
-    final keys = _entryKeys[widget.groups[group].key];
+    final CollapsibleGroup(:key, :itemCount) = widget.groups[group];
+    final keys = _entryKeys[key];
     return ItemPositionProvider(
       key: keys != null && index < keys.length ? keys[index] : null,
-      position: ItemPosition.get(index, widget.groups[group].itemCount),
+      position: index == itemCount - 1 ? ItemPosition.end : ItemPosition.middle,
       child: widget.itemBuilder(context, group, index),
     );
   }
 
-  int _unfoldingCount(BuildContext context, int group) => math.min(
-    widget.groups[group].itemCount,
-    MediaQuery.sizeOf(context).height ~/ kMinInteractiveDimension + 1,
-  );
+  /// An entry is at least [kMinInteractiveDimension] tall, so the unfolding
+  /// fills the screen whatever lies past it. It moves as one block, its bottom
+  /// showing first, as [UnfoldMotion] has it.
+  Widget _buildEntries(int index) {
+    final group = widget.groups[index];
+    final motion = _motions[group.key];
+    if (motion == null && !widget.memory.isOpen(group)) {
+      return const SliverToBoxAdapter();
+    }
+    final unfolding = math.min(
+      group.itemCount,
+      MediaQuery.sizeOf(context).height ~/ kMinInteractiveDimension + 1,
+    );
+    final keys = _entryKeys[group.key] ??= [];
+    while (keys.length < unfolding) {
+      keys.add(GlobalKey());
+    }
+    if (motion == null) {
+      return SliverPrismList(
+        listController: group.listController,
+        itemCount: group.itemCount,
+        itemBuilder: (context, item) => _buildEntry(context, index, item),
+      );
+    }
+    return SliverToBoxAdapter(
+      child: SizeTransition(
+        sizeFactor: motion,
+        alignment: Alignment.bottomCenter,
+        child: RepaintBoundary(
+          child: Column(
+            children: [
+              for (var item = 0; item < unfolding; item++)
+                _buildEntry(context, index, item),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-  /// An entry is at least [kMinInteractiveDimension] tall, so these fill the
-  /// screen whatever lies past them. They move as one block, its bottom
-  /// showing first, as [UnfoldMotion] has them.
-  Widget _buildUnfolding(BuildContext context, int group) {
-    final unfolding = _unfoldingCount(context, group);
-    return SizeTransition(
-      sizeFactor: _controllers[widget.groups[group].key]!,
-      alignment: Alignment.bottomCenter,
-      child: RepaintBoundary(
-        child: Column(
+  @override
+  Widget build(BuildContext context) => SliverMainAxisGroup(
+    slivers: [
+      for (final (index, group) in widget.groups.indexed) ...[
+        if (index > 0) _buildGap(index),
+        SliverMainAxisGroup(
+          key: ValueKey(group.key),
+          slivers: [_buildHeader(index), _buildEntries(index)],
+        ),
+      ],
+    ],
+  );
+}
+
+/// A header that [builder] draws as lifted as its rows have gone under it.
+class _PinnedGroupHeader extends StatelessWidget {
+  final bool rowsUnder;
+  final ValueChanged<double> onUnder;
+  final Widget Function(double floating) builder;
+
+  const _PinnedGroupHeader({
+    required this.rowsUnder,
+    required this.onUnder,
+    required this.builder,
+  });
+
+  Widget _buildFloating(BuildContext context, double floating, double above) {
+    final colorScheme = context.colorScheme;
+    final level = floating > 0
+        ? SurfaceLevel.floatingOf(colorScheme)
+        : context.raisedSurfaceLevel;
+    return RepaintBoundary(
+      child: PinnedHeaderCover(
+        above: above,
+        depth: floating > 0 ? AppCorner.listGroup : 0,
+        child: Stack(
           children: [
-            for (var index = 0; index < unfolding; index++)
-              _buildEntry(context, group, index),
+            Positioned.fill(
+              bottom: listSegmentGapOf(context),
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: AppShape.all(AppCorner.listGroup),
+                  shadows: floating > 0
+                      ? pinnedHeaderShadows(colorScheme, floating)
+                      : null,
+                ),
+              ),
+            ),
+            SurfaceScope(
+              // A row fills one level above its scope.
+              level: SurfaceLevel.values[level.index - 1],
+              child: builder(floating),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader(CollapsibleGroup group) {
-    final collapsible = widget.collapsible;
-    final unfold =
-        _controllers[group.key] ??
-        (_isOpen(group.key, collapsible: collapsible)
-            ? kAlwaysCompleteAnimation
-            : kAlwaysDismissedAnimation);
-    // Unkeyed, so headers update in place as a group jumps to the top.
-    return MemoBuilder(
-      inputs: [
-        group.label,
-        group.itemCount,
-        group.leading,
-        group.trailing,
-        unfold,
-        collapsible,
-      ],
-      builder: (_) => CollapsibleHeader(
-        label: group.label,
-        count: group.itemCount,
-        leading: group.leading,
-        trailing: group.trailing,
-        unfold: unfold,
-        onToggle: collapsible ? () => _toggle(group.key) : null,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final collapsible = widget.collapsible;
-    final rows = <(int, int)>[];
-    for (final (index, group) in widget.groups.indexed) {
-      rows.add((index, _header));
-      final open = _isOpen(group.key, collapsible: collapsible);
-      if (open || _controllers.containsKey(group.key)) {
-        final keys = _entryKeys[group.key] ??= [];
-        final unfolding = _unfoldingCount(context, index);
-        while (keys.length < unfolding) {
-          keys.add(GlobalKey());
+    (double, double)? built;
+    Widget? header;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final under = rowsUnder
+            ? math.max(0.0, constraints.scrollOffset + constraints.overlap)
+            : 0.0;
+        onUnder(under);
+        final state = (
+          pinnedHeaderLift(under),
+          under > 0 ? constraints.overlap : 0.0,
+        );
+        if (state != built) {
+          built = state;
+          header = PinnedHeaderSliver(
+            child: _buildFloating(context, state.$1, state.$2),
+          );
         }
-      }
-      if (_controllers.containsKey(group.key)) {
-        rows.add((index, _unfolding));
-      } else if (open) {
-        for (var item = 0; item < group.itemCount; item++) {
-          rows.add((index, item));
-        }
-      }
-    }
-    return SliverPrismList(
-      itemCount: rows.length,
-      estimatedItemExtent: widget.estimatedItemExtent,
-      itemBuilder: (context, row) {
-        final (index, item) = rows[row];
-        final group = widget.groups[index];
-        return switch (item) {
-          _header => _buildHeader(group),
-          _unfolding => _buildUnfolding(context, index),
-          _ => _buildEntry(context, index, item),
-        };
+        return header!;
       },
     );
   }
 }
 
-/// The header of a [SliverCollapsibleGroups] group, its chevron turning with
-/// [unfold] from pointing at the label to pointing down; without [onToggle]
-/// it has no chevron.
-class CollapsibleHeader extends StatefulWidget {
+class _GroupRow extends StatelessWidget {
   final String label;
-  final int count;
-  final Widget? leading;
-  final Widget? trailing;
+  final String value;
+  final bool open;
   final Animation<double> unfold;
-  final VoidCallback? onToggle;
+  final bool separated;
+  final VoidCallback onPressed;
 
-  const CollapsibleHeader({
-    super.key,
+  const _GroupRow({
     required this.label,
-    required this.count,
-    this.leading,
-    this.trailing,
+    required this.value,
+    required this.open,
     required this.unfold,
-    this.onToggle,
+    required this.separated,
+    required this.onPressed,
   });
 
   @override
-  State<CollapsibleHeader> createState() => _CollapsibleHeaderState();
-}
-
-class _CollapsibleHeaderState extends State<CollapsibleHeader> {
-  static const _spacing = 8.0;
-
-  late final _actions = <Type, Action<Intent>>{
-    ActivateIntent: CallbackAction<ActivateIntent>(
-      onInvoke: (_) => widget.onToggle?.call(),
-    ),
-  };
-  var _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final collapsible = widget.onToggle != null;
-    final focused = collapsible && _focused;
-    final leading = widget.leading;
-    final trailing = widget.trailing;
-    final label = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: widget.label),
-          TextSpan(
-            text: ' ${widget.count}',
-            style: TextStyle(
-              color: colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.normal,
-            ),
-          ),
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: AppTextStyle.headline.of(context),
-    );
-    return FocusableActionDetector(
-      enabled: collapsible,
-      actions: _actions,
-      mouseCursor: collapsible ? SystemMouseCursors.click : MouseCursor.defer,
-      onShowFocusHighlight: (value) => setState(() => _focused = value),
-      child: Semantics(
-        button: collapsible,
-        expanded: collapsible ? widget.unfold.value > 0 : null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onToggle,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: AppShape.md.copyWith(
-                  side: focused ? focusRingSide(colorScheme) : BorderSide.none,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  spacing: _spacing,
-                  children: [
-                    Expanded(
-                      child: leading == null
-                          ? label
-                          : Row(
-                              children: [
-                                _LeadingGap(gap: _spacing, child: leading),
-                                Expanded(child: label),
-                              ],
-                            ),
-                    ),
-                    if (trailing != null)
-                      DefaultTextStyle.merge(
-                        style: AppTextStyle.caption1
-                            .of(context)
-                            .toTabular
-                            .copyWith(color: colorScheme.onSurfaceVariant),
-                        child: trailing,
-                      ),
-                    if (collapsible)
-                      RotationTransition(
-                        turns: widget.unfold.drive(UnfoldMotion.chevronTurns),
-                        child: GlyphIcon(
-                          Glyphs.chevronDown,
-                          size: 20,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      expanded: open,
+      child: DecorationListItem(
+        separated: separated,
+        title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.listValueStyle,
               ),
             ),
-          ),
+            RotationTransition(
+              turns: unfold.drive(UnfoldMotion.chevronTurns),
+              child: GlyphIcon(
+                Glyphs.chevronDown,
+                size: 20,
+                color: context.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
+        onPressed: onPressed,
       ),
-    );
-  }
-}
-
-class _LeadingGap extends SingleChildRenderObjectWidget {
-  final double gap;
-
-  const _LeadingGap({required this.gap, required super.child});
-
-  @override
-  _RenderLeadingGap createRenderObject(BuildContext context) =>
-      _RenderLeadingGap(gap, Directionality.of(context));
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderLeadingGap renderObject,
-  ) {
-    renderObject
-      ..gap = gap
-      ..textDirection = Directionality.of(context);
-  }
-}
-
-/// Lays its child out with [gap] after it in reading order, or as nothing
-/// while the child is zero wide.
-class _RenderLeadingGap extends RenderShiftedBox {
-  _RenderLeadingGap(this._gap, this._textDirection) : super(null);
-
-  double _gap;
-  TextDirection _textDirection;
-
-  set gap(double value) {
-    if (_gap == value) {
-      return;
-    }
-    _gap = value;
-    markNeedsLayout();
-  }
-
-  set textDirection(TextDirection value) {
-    if (_textDirection == value) {
-      return;
-    }
-    _textDirection = value;
-    markNeedsLayout();
-  }
-
-  double _withGap(double width) => width > 0 ? width + _gap : 0;
-
-  BoxConstraints _childConstraints(BoxConstraints constraints) =>
-      constraints.loosen().deflate(EdgeInsets.only(right: _gap));
-
-  Size _sizeFor(BoxConstraints constraints, Size child) =>
-      constraints.constrain(Size(_withGap(child.width), child.height));
-
-  @override
-  double computeMinIntrinsicWidth(double height) =>
-      _withGap(child?.getMinIntrinsicWidth(height) ?? 0);
-
-  @override
-  double computeMaxIntrinsicWidth(double height) =>
-      _withGap(child?.getMaxIntrinsicWidth(height) ?? 0);
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) {
-    final child = this.child;
-    if (child == null) {
-      return constraints.smallest;
-    }
-    return _sizeFor(
-      constraints,
-      child.getDryLayout(_childConstraints(constraints)),
-    );
-  }
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    child.layout(_childConstraints(constraints), parentUsesSize: true);
-    size = _sizeFor(constraints, child.size);
-    final start = _textDirection == TextDirection.rtl
-        ? size.width - child.size.width
-        : 0.0;
-    (child.parentData! as BoxParentData).offset = Offset(start, 0);
-  }
+    ),
+  );
 }
 
 /// How a group's entries unfold from under its header and fold back, as

@@ -33,13 +33,6 @@ class SheetProps {
   });
 }
 
-@immutable
-class ExtendProps {
-  final bool forceFull;
-
-  const ExtendProps({this.forceFull = false});
-}
-
 enum SheetType {
   page,
   bottomSheet,
@@ -64,16 +57,20 @@ const _sheetCorner = 38.0;
 const sheetFloatInset = 8.0;
 
 /// A foot rounder than a square display's corners would show beside it;
-/// where the platform reports no corners, a floating foot matches the top.
+/// where the platform reports no corners, a floating foot matches the top. iOS
+/// never reports them, and cuts the foot of a docked sheet itself.
 BorderRadius floatingSheetRadius(BorderRadius? display, double float) {
   final corners = display ?? BorderRadius.zero;
+  final unreported = defaultTargetPlatform == TargetPlatform.iOS
+      ? _sheetCorner
+      : AppCorner.xxl;
   Radius top(Radius corner) => Radius.circular(
-    corner.x > 0 ? math.min(corner.x, _sheetCorner) : AppCorner.xxl,
+    corner.x > 0 ? math.min(corner.x, _sheetCorner) : unreported,
   );
   Radius foot(Radius corner) => Radius.circular(
     lerpDouble(
       math.min(corner.x, _sheetCorner),
-      corner.x > 0 ? _sheetCorner : AppCorner.xxl,
+      corner.x > 0 ? _sheetCorner : unreported,
       float,
     )!,
   );
@@ -111,7 +108,6 @@ Future<T?> showSheet<T>({
     context,
     builder: (context, _) => builder(context),
     props: props,
-    fitsContent: true,
   );
 }
 
@@ -126,7 +122,6 @@ Future<T?> showFormSheet<T>({
     context,
     builder: (context, _) => builder(context),
     props: props,
-    fitsContent: true,
     form: true,
   );
 }
@@ -152,16 +147,21 @@ Future<T?> _showSideSheet<T>(
 Future<T?> showExtend<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  ExtendProps props = const ExtendProps(),
-}) => _showExtend<T>(context, builder: builder, props: props, paged: false);
+  bool forceFull = false,
+}) => _showExtend<T>(
+  context,
+  builder: builder,
+  forceFull: forceFull,
+  paged: false,
+);
 
 Future<T?> _showExtend<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  required ExtendProps props,
+  required bool forceFull,
   required bool paged,
 }) {
-  if (_usesBottomSheet(context) || props.forceFull) {
+  if (_usesBottomSheet(context) || forceFull) {
     return BaseNavigator.push(
       context,
       SheetProvider(
@@ -181,8 +181,8 @@ Future<T?>? _pushSheetPage<T>(BuildContext context, WidgetBuilder builder) =>
     ? Navigator.of(context).push(PagedSheetRoute<T>(builder: builder))
     : null;
 
-/// Opened from a sheet, moves in as that sheet's next page, which the sheet
-/// sizes itself to; elsewhere, pushes [page] as a page of its own.
+/// Opened from a sheet, moves in as that sheet's next page; elsewhere, pushes
+/// [page] as a page of its own.
 Future<T?> pushNestedPage<T>(BuildContext context, Widget page) =>
     _pushSheetPage<T>(context, (_) => page) ??
     BaseNavigator.push<T>(context, page);
@@ -207,10 +207,15 @@ Future<T?> showNestedSheet<T>(
 Future<T?> showNestedExtend<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  ExtendProps props = const ExtendProps(),
+  bool forceFull = false,
 }) =>
     _pushSheetPage<T>(context, builder) ??
-    _showExtend<T>(context, builder: builder, props: props, paged: true);
+    _showExtend<T>(
+      context,
+      builder: builder,
+      forceFull: forceFull,
+      paged: true,
+    );
 
 /// Opens a sheet the reader can drag between [snapSheetDetents], starting at
 /// the shortest. Where a sheet cannot have detents the content keeps its own
@@ -219,7 +224,11 @@ Future<T?> showSnapSheet<T>(
   BuildContext context, {
   required SnapSheetBuilder builder,
 }) {
-  return _showAdaptiveSheet<T>(context, builder: builder);
+  return _showAdaptiveSheet<T>(
+    context,
+    builder: builder,
+    takesController: true,
+  );
 }
 
 /// The sheet follows the view across the bottom sheet width: it reopens in the
@@ -228,7 +237,7 @@ Future<T?> _showAdaptiveSheet<T>(
   BuildContext context, {
   required SnapSheetBuilder builder,
   SheetProps props = const SheetProps(),
-  bool fitsContent = false,
+  bool takesController = false,
   bool form = false,
 }) {
   final completer = Completer<T?>();
@@ -279,7 +288,7 @@ Future<T?> _showAdaptiveSheet<T>(
           child: _AdaptiveSheetContent(
             key: contentKey,
             builder: builder,
-            providesController: isMobile && !fitsContent,
+            providesController: isMobile && takesController,
           ),
         ),
       );
@@ -289,7 +298,6 @@ Future<T?> _showAdaptiveSheet<T>(
       route = SnapSheetRoute<T>(
         builder: home,
         detents: props.detents,
-        fitsContent: fitsContent,
         sheetBarrierColor: barrierColor,
         barrierLabel: barrierLabel,
       );

@@ -1,13 +1,16 @@
 part of 'list.dart';
 
-/// Draws a row's bottom separator from where its title starts.
+/// Draws a row's bottom separator from where its title starts, and runs the
+/// card's fill a pixel under a joined edge so a fractional seam stays closed.
 class _ListRowSeparator extends SingleChildRenderObjectWidget {
   final bool separated;
   final double endIndent;
+  final _Underlay underlay;
 
   const _ListRowSeparator({
     required this.separated,
     required this.endIndent,
+    required this.underlay,
     required super.child,
   });
 
@@ -18,6 +21,7 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
       _RenderListRowSeparator(
         separated: separated,
         endIndent: endIndent,
+        underlay: underlay,
         color: _color(context),
         textDirection: Directionality.of(context),
         devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
@@ -31,11 +35,14 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
     renderObject
       ..separated = separated
       ..endIndent = endIndent
+      ..underlay = underlay
       ..color = _color(context)
       ..textDirection = Directionality.of(context)
       ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
   }
 }
+
+typedef _Underlay = ({Color color, bool above, bool below});
 
 class _ListRowSeparatorStart extends SingleChildRenderObjectWidget {
   const _ListRowSeparatorStart({required super.child});
@@ -73,11 +80,13 @@ class _RenderListRowSeparator extends RenderProxyBox {
   _RenderListRowSeparator({
     required bool separated,
     required double endIndent,
+    required _Underlay underlay,
     required Color color,
     required TextDirection textDirection,
     required double devicePixelRatio,
   }) : _separated = separated,
        _endIndent = endIndent,
+       _underlay = underlay,
        _color = color,
        _textDirection = textDirection,
        _devicePixelRatio = devicePixelRatio;
@@ -104,6 +113,16 @@ class _RenderListRowSeparator extends RenderProxyBox {
       return;
     }
     _endIndent = value;
+    markNeedsPaint();
+  }
+
+  _Underlay _underlay;
+
+  set underlay(_Underlay value) {
+    if (_underlay == value) {
+      return;
+    }
+    _underlay = value;
     markNeedsPaint();
   }
 
@@ -140,6 +159,28 @@ class _RenderListRowSeparator extends RenderProxyBox {
   int get _pixels {
     final pixels = (_devicePixelRatio * 0.75).round();
     return pixels < 1 ? 1 : pixels;
+  }
+
+  static bool _stacksUpwards(RenderObject parent) => switch (parent) {
+    RenderSliver(:final constraints) =>
+      constraints.axisDirection == AxisDirection.up,
+    RenderViewportBase(:final axisDirection) =>
+      axisDirection == AxisDirection.up,
+    _ => false,
+  };
+
+  /// Whether the lazy list holding [node] has a row past it, built or not.
+  static bool _listGoesOn(RenderObject node, {required bool next}) {
+    final data = node.parentData;
+    if (data is! SliverMultiBoxAdaptorParentData || node is! RenderBox) {
+      return false;
+    }
+    if (!next) {
+      return data.index! > 0;
+    }
+    final end = (data.layoutOffset ?? 0) + node.size.height;
+    final extent = (node.parent! as RenderSliver).geometry!.scrollExtent;
+    return extent - end > 0.01;
   }
 
   @override
@@ -196,8 +237,47 @@ class _RenderListRowSeparator extends RenderProxyBox {
     return true;
   }
 
+  bool _paintsUnder({required bool below}) {
+    RenderObject node = this;
+    for (var parent = node.parent; parent != null; parent = node.parent) {
+      final data = node.parentData;
+      final next = below != _stacksUpwards(parent);
+      if (data is SliverMultiBoxAdaptorParentData) {
+        if (_listGoesOn(node, next: next)) {
+          return next;
+        }
+      } else if (data is ContainerParentDataMixin<RenderObject> &&
+          (parent is RenderSliver || parent is RenderFlex) &&
+          (next ? data.nextSibling : data.previousSibling) != null) {
+        // A main axis sliver group paints its first sliver last.
+        return next == (parent is RenderFlex);
+      }
+      node = parent;
+    }
+    return false;
+  }
+
+  /// Two antialiased edges that meet inside a device pixel leave it partly
+  /// bare, so the row that paints first runs a pixel under the other.
+  void _paintUnderlay(Canvas canvas, Offset offset) {
+    final (:color, :above, :below) = _underlay;
+    final pixel = 1 / _devicePixelRatio;
+    final paint = Paint()..color = color;
+    void paintAt(double edge) => canvas.drawRect(
+      Rect.fromLTWH(0, edge - pixel, size.width, pixel * 2).shift(offset),
+      paint,
+    );
+    if (above && _paintsUnder(below: false)) {
+      paintAt(0);
+    }
+    if (below && _paintsUnder(below: true)) {
+      paintAt(size.height);
+    }
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
+    _paintUnderlay(context.canvas, offset);
     super.paint(context, offset);
     _paintedOverhang = null;
     _realignRequested = false;

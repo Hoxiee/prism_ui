@@ -5,67 +5,45 @@ import 'package:prism_ui/card.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/measure.dart';
-import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/typography.dart';
 
 class Chip extends StatelessWidget {
   final String label;
-  final VoidCallback? onDeleted;
+  final VoidCallback onDeleted;
 
-  final VoidCallback? onPressed;
-  final bool selected;
-
-  const Chip({
-    super.key,
-    required this.label,
-    this.onDeleted,
-    this.onPressed,
-    this.selected = false,
-  });
+  const Chip({super.key, required this.label, required this.onDeleted});
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final deletable = onDeleted != null;
-    final filled = selected && !deletable;
-    final trailing = deletable ? Glyphs.close : null;
-    final content = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.subheadline
-                .of(context, emphasized: true)
-                .copyWith(
-                  color: filled ? colorScheme.onPrimary : colorScheme.onSurface,
-                ),
-          ),
-        ),
-        if (trailing != null)
-          GlyphIcon(
-            trailing,
-            size: 16,
-            color: filled
-                ? colorScheme.onPrimary
-                : colorScheme.onSurfaceVariant,
-          ),
-      ],
-    );
     return SizedBox(
       height: TonalButtonSize.section.button,
       child: Card(
         shape: AppShape.full,
-        isSelected: filled,
-        fillsSelection: true,
-        inert: !deletable && onPressed == null,
-        padding: EdgeInsets.only(left: 16, right: trailing != null ? 12 : 16),
-        onPressed: onDeleted ?? onPressed,
-        child: content,
+        padding: const EdgeInsets.only(left: 16, right: 12),
+        onPressed: onDeleted,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.subheadline
+                    .of(context, emphasized: true)
+                    .copyWith(color: colorScheme.onSurface),
+              ),
+            ),
+            GlyphIcon(
+              Glyphs.close,
+              size: 16,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -75,14 +53,12 @@ class TonalChip extends StatelessWidget {
   final String label;
   final Color color;
   final Color foregroundColor;
-  final VoidCallback? onPressed;
 
   const TonalChip({
     super.key,
     required this.label,
     required this.color,
     required this.foregroundColor,
-    this.onPressed,
   });
 
   static const _padding = EdgeInsets.symmetric(horizontal: 6, vertical: 1);
@@ -95,32 +71,20 @@ class TonalChip extends StatelessWidget {
     final style = AppTextStyle.caption1
         .of(context, emphasized: true)
         .copyWith(color: foregroundColor);
-    final content = Padding(
-      padding: _padding,
-      child: _CapCentered(
-        fontSize: style.fontSize!,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: style,
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: color, shape: AppShape.sm),
+      child: Padding(
+        padding: _padding,
+        child: _CapCentered(
+          fontSize: style.fontSize!,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
         ),
       ),
-    );
-    final onPressed = this.onPressed;
-    if (onPressed == null) {
-      return DecoratedBox(
-        decoration: ShapeDecoration(color: color, shape: AppShape.sm),
-        child: content,
-      );
-    }
-    return PressSurface(
-      fill: color,
-      shape: AppShape.sm,
-      inkColor: foregroundColor,
-      childFills: true,
-      onPressed: onPressed,
-      child: content,
     );
   }
 }

@@ -223,19 +223,7 @@ class IconButton extends StatelessWidget {
     this.iconSize,
     this.padding,
     this.style,
-  }) : _filled = false;
-
-  const IconButton.filled({
-    super.key,
-    required this.onPressed,
-    required this.icon,
-    this.tooltip,
-    this.iconSize,
-    this.padding,
-    this.style,
-  }) : selectedIcon = null,
-       isSelected = null,
-       _filled = true;
+  });
 
   final VoidCallback? onPressed;
   final Widget icon;
@@ -245,7 +233,6 @@ class IconButton extends StatelessWidget {
   final double? iconSize;
   final EdgeInsetsGeometry? padding;
   final ButtonStyle? style;
-  final bool _filled;
 
   static const minimumSize = 40.0;
 
@@ -273,7 +260,7 @@ class IconButton extends StatelessWidget {
     return ButtonTheme.of(context).icon?.merge(ambient) ?? ambient;
   }
 
-  // The Material 3 defaults of IconButton and IconButton.filled.
+  // The Material 3 defaults of IconButton.
   ButtonStyle _defaultsOf(ThemeData theme) {
     final colors = theme.colorScheme;
     return ButtonStyle(
@@ -281,21 +268,11 @@ class IconButton extends StatelessWidget {
         if (states.contains(WidgetState.disabled)) {
           return _faded(colors.onSurface, 0.38);
         }
-        if (_filled) {
-          return colors.onPrimary;
-        }
         return states.contains(WidgetState.selected)
             ? colors.primary
             : colors.onSurfaceVariant;
       }),
-      backgroundColor: WidgetStateProperty.resolveWith((states) {
-        if (!_filled) {
-          return Colors.transparent;
-        }
-        return states.contains(WidgetState.disabled)
-            ? _faded(colors.onSurface, 0.12)
-            : colors.primary;
-      }),
+      backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
       shape: AppShape.full,
       padding: const EdgeInsets.all(8),
       minimumSize: const Size.square(minimumSize),

@@ -68,6 +68,7 @@ void main() {
         final scheme = seededColorScheme(
           seedColor: Color(seed.toInt()),
           brightness: Brightness.light,
+          style: ColorStyle.vivid,
         );
         final fills = scheme.glyphFills;
         final plate = fills.of(

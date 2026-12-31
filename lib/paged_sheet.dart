@@ -69,7 +69,7 @@ class PagedSheetRoute<T> extends PageRoute<T>
   @override
   Color settledFillOf(Color surface) => Colors.transparent;
 
-  // The sheet resizes with a push, so an item lifted to hold still would drift
+  // A form card resizes with a push, so an item lifted to hold still would drift
   // off its slot; the items ride the page with no motion of their own.
   @override
   BarItemsMotion computeBarItems() =>
@@ -107,10 +107,10 @@ class PagedSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = SheetProvider.of(context)?.type;
-    final pages = NavigatorResizable(child: child);
     // The side sheet route stays chromeless under a paged sheet, so its card
     // corner and shadow are drawn here.
     final side = type == SheetType.sideSheet;
+    final bottom = type == SheetType.bottomSheet;
     return Surface(
       color: _sheetColorOf(context),
       elevation: side ? 3 : 0,
@@ -123,24 +123,25 @@ class PagedSheet extends StatelessWidget {
         _ => AppShape.none,
       },
       clipBehavior: Clip.antiAlias,
-      child: type == SheetType.bottomSheet
-          ? Stack(
-              children: [
-                pages,
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: SheetDragHandle(),
-                    ),
-                  ),
+      child: Stack(
+        fit: bottom ? StackFit.expand : StackFit.passthrough,
+        children: [
+          // Routes bind to this size owner at install, including across resizes.
+          NavigatorResizable(child: child),
+          if (bottom)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: SheetDragHandle(),
                 ),
-              ],
-            )
-          : pages,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

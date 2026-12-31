@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/table_layout.dart';
@@ -88,7 +89,7 @@ void main() {
           alignment: Alignment.topLeft,
           child: TableCells(
             columns: columns,
-            widths: [200, 80],
+            widths: AlwaysStoppedAnimation([200, 80]),
             height: 30,
             inset: 8,
             cells: [Text('a.test'), Text('1 KB/s')],
@@ -103,4 +104,80 @@ void main() {
       expect(slot.constraints.isTight, isTrue);
     }
   });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('a dragged edge moves the cells of a built row, '
+        '${direction.name}', (tester) async {
+      const columns = [
+        TableColumn('target', 'Target', flex: 1),
+        TableColumn('speed', 'Speed', width: 80),
+      ];
+      final widths = ValueNotifier<List<double>>([200, 80]);
+      addTearDown(widths.dispose);
+      var builds = 0;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: direction,
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: SizedBox(
+              width: 280,
+              child: TableColumnResizer(
+                columns: columns,
+                widths: widths,
+                onResize: (_, delta) => widths.value = [
+                  widths.value[0] + delta,
+                  widths.value[1] - delta,
+                ],
+                onResizeEnd: () {},
+                onReset: () {},
+                child: TableCells(
+                  columns: columns,
+                  widths: widths,
+                  height: 30,
+                  inset: 8,
+                  cells: [
+                    for (final column in columns)
+                      Builder(
+                        builder: (_) {
+                          builds++;
+                          return SizedBox.expand(key: ValueKey(column.id));
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final table = tester.getRect(find.byType(TableCells));
+      Rect cell(String id) => tester.getRect(find.byKey(ValueKey(id)));
+      final ltr = direction == TextDirection.ltr;
+      double startOf(Rect rect) =>
+          ltr ? rect.left - table.left : table.right - rect.right;
+
+      final edge = Offset(
+        ltr ? table.left + 200 : table.right - 200,
+        table.center.dy,
+      );
+      final gesture = await tester.startGesture(
+        edge,
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(Offset(ltr ? 4 : -4, 0));
+      await tester.pump();
+      final started = widths.value[0];
+      await gesture.moveBy(Offset(ltr ? 20 : -20, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump(kDoubleTapTimeout);
+
+      expect(widths.value[0], started + 20);
+      expect(startOf(cell('target')), 8);
+      expect(cell('target').width, started + 20 - 16);
+      expect(startOf(cell('speed')), started + 20 + 8);
+      expect(builds, columns.length);
+    });
+  }
 }

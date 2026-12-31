@@ -12,6 +12,7 @@ import 'package:prism_ui/drag_back.dart';
 import 'package:prism_ui/keyboard_inset_hold.dart';
 import 'package:prism_ui/navigator.dart';
 import 'package:prism_ui/page_transition.dart';
+import 'package:prism_ui/rubber_band.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
 
@@ -28,10 +29,6 @@ typedef ClosedCallback<S> = void Function(S data);
 
 /// How an [OpenContainer] opens its page.
 enum OpenContainerTransition { push, zoom }
-
-/// Whether the card grows to the display's corners, as iOS's does, rather
-/// than to square ones; square either way where the platform reports none.
-const _roundsToDisplay = false;
 
 @optionalTypeArgs
 class OpenContainer<T extends Object?> extends StatefulWidget {
@@ -194,7 +191,6 @@ const _dismissReach = 0.6;
 const _dismissShrink = 0.4;
 const _dismissDistance = 150.0;
 const _dismissLead = 0.1;
-const _rubberStiffness = 0.55;
 const _barItemsFade = 0.6;
 final _firstFollowSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 200),
@@ -372,16 +368,6 @@ class _OpenContainerRoute<T> extends ModalRoute<T>
     );
   }
 
-  BorderRadius _openRadiusOf(BuildContext context) {
-    if (!_roundsToDisplay) {
-      return BorderRadius.zero;
-    }
-    return switch (_source) {
-      final CardRouteMixin<dynamic> source => source.cardRadiusOf(context),
-      _ => displayRadiusOf(context),
-    };
-  }
-
   /// Scales in place of the page while it zooms, like the page below.
   final _openSnapshot = SnapshotController();
 
@@ -439,18 +425,16 @@ class _OpenContainerRoute<T> extends ModalRoute<T>
   @override
   Offset dragBackTargetOf(Offset translation) {
     final size = dragBackExtent;
-    double rubber(double distance) =>
-        (1 - 1 / (_rubberStiffness * distance / size.width + 1)) * size.width;
     final horizontal = dragBackAxis == Axis.horizontal;
     final along = horizontal ? translation.dx : translation.dy;
     final across = horizontal ? translation.dy : translation.dx;
     final reach = _dismissReach * _extentAlong(size);
     final moved = along < 0
-        ? -rubber(-along)
+        ? rubberBand(along, size.width)
         : along <= reach
         ? along
-        : reach + rubber(along - reach);
-    final aside = across.sign * rubber(across.abs());
+        : reach + rubberBand(along - reach, size.width);
+    final aside = rubberBand(across, size.width);
     return horizontal ? Offset(moved, aside) : Offset(aside, moved);
   }
 
@@ -693,7 +677,6 @@ class _OpenContainerRoute<T> extends ModalRoute<T>
           route: this,
           pageColor: surface,
           settledColor: theme.colorScheme.surface,
-          openRadius: _openRadiusOf(context),
           closed: _hostsClosed.value
               ? _closedThemes.value!.wrap(_closedChild)
               : null,
@@ -728,7 +711,6 @@ class _ContainerTransition
     required this.route,
     required this.pageColor,
     required this.settledColor,
-    required this.openRadius,
     required this.closed,
     required this.open,
   });
@@ -736,7 +718,6 @@ class _ContainerTransition
   final _OpenContainerRoute<dynamic> route;
   final Color pageColor;
   final Color settledColor;
-  final BorderRadius openRadius;
   final Widget? closed;
   final Widget open;
 
@@ -755,7 +736,6 @@ class _ContainerTransition
       route: route,
       pageColor: pageColor,
       settledColor: settledColor,
-      openRadius: openRadius,
       shadow: Theme.of(context).brightness == Brightness.light,
       textDirection: Directionality.of(context),
     );
@@ -770,7 +750,6 @@ class _ContainerTransition
       ..route = route
       ..pageColor = pageColor
       ..settledColor = settledColor
-      ..openRadius = openRadius
       ..shadow = Theme.of(context).brightness == Brightness.light
       ..textDirection = Directionality.of(context)
       ..markNeedsLayout();
@@ -783,13 +762,11 @@ class _RenderContainerTransition extends RenderBox
     required _OpenContainerRoute<dynamic> route,
     required Color pageColor,
     required Color settledColor,
-    required BorderRadius openRadius,
     required bool shadow,
     required TextDirection textDirection,
   }) : _route = route,
        _pageColor = pageColor,
        _settledColor = settledColor,
-       _openRadius = openRadius,
        _shadow = shadow,
        _textDirection = textDirection;
 
@@ -824,15 +801,6 @@ class _RenderContainerTransition extends RenderBox
       return;
     }
     _settledColor = value;
-    markNeedsPaint();
-  }
-
-  BorderRadius _openRadius;
-  set openRadius(BorderRadius value) {
-    if (value == _openRadius) {
-      return;
-    }
-    _openRadius = value;
     markNeedsPaint();
   }
 
@@ -937,32 +905,26 @@ class _RenderContainerTransition extends RenderBox
     if (_route.isDragBackActive) {
       return _draggedFrame();
     }
-    final (closed, open, closedRadius, openRadius) = _ends;
+    final (closed, open, closedRadius) = _ends;
     final progress = _progress;
     if (_route.animation!.status != AnimationStatus.reverse) {
-      return _openingFrame(closed, open, closedRadius, openRadius, progress);
+      return _openingFrame(closed, open, closedRadius, progress);
     }
-    final frame = _closingFrame(
-      closed,
-      open,
-      closedRadius,
-      openRadius,
-      progress,
-    );
+    final frame = _closingFrame(closed, open, closedRadius, progress);
     if (_cut case (:final at, :final opening, :final closing)) {
       return frame.movedBy(closing, opening, progress / at);
     }
     return frame;
   }
 
-  (Rect, Rect, BorderRadius, BorderRadius) get _ends {
+  (Rect, Rect, BorderRadius) get _ends {
     final open = Offset.zero & size;
     final closed = _route._closedRectIn(size) ?? open;
     var closedRadius = _route.closedRadius.resolve(_textDirection);
     if (_route._closedRect.value case final tile? when tile.width > 0) {
       closedRadius *= closed.width / tile.width;
     }
-    return (closed, open, closedRadius, _openRadius);
+    return (closed, open, closedRadius);
   }
 
   /// The page scaled whole where a drag back holds it.
@@ -974,7 +936,7 @@ class _RenderContainerTransition extends RenderBox
         width: size.width * scale,
         height: size.height * scale,
       ),
-      radius: _openRadius * scale,
+      radius: BorderRadius.zero,
       shadowSigma: _openShadowSigma * scale,
       shadowDy: _openShadowDy * scale,
     );
@@ -983,7 +945,7 @@ class _RenderContainerTransition extends RenderBox
   /// The page morphing into the tile in its own scale, which with its place
   /// chases the tile's.
   _ZoomFrame _dismissFrame(_DragDismiss dismiss) {
-    final (closed, _, closedRadius, openRadius) = _ends;
+    final (closed, _, closedRadius) = _ends;
     final progress = _progress;
     final from = closed.width > 0 ? closed.width / size.width : 1.0;
     final scale = dismiss.scale;
@@ -994,8 +956,7 @@ class _RenderContainerTransition extends RenderBox
         height:
             lerpDouble(closed.height / from, size.height, progress)! * scale,
       ),
-      radius:
-          BorderRadius.lerp(closedRadius / from, openRadius, progress)! * scale,
+      radius: closedRadius / from * (1 - progress) * scale,
       shadowSigma:
           lerpDouble(_closedShadowSigma / from, _openShadowSigma, progress)! *
           scale,
@@ -1008,11 +969,10 @@ class _RenderContainerTransition extends RenderBox
     Rect closed,
     Rect open,
     BorderRadius closedRadius,
-    BorderRadius openRadius,
     double progress,
   ) {
     if (closed.width <= 0) {
-      return _closingFrame(closed, open, closedRadius, openRadius, progress);
+      return _closingFrame(closed, open, closedRadius, progress);
     }
     final from = closed.width / open.width;
     final scale = lerpDouble(from, 1, progress)!;
@@ -1023,8 +983,7 @@ class _RenderContainerTransition extends RenderBox
         height:
             lerpDouble(closed.height / from, open.height, progress)! * scale,
       ),
-      radius:
-          BorderRadius.lerp(closedRadius / from, openRadius, progress)! * scale,
+      radius: closedRadius / from * (1 - progress) * scale,
       shadowSigma:
           lerpDouble(_closedShadowSigma / from, _openShadowSigma, progress)! *
           scale,
@@ -1037,16 +996,11 @@ class _RenderContainerTransition extends RenderBox
     Rect closed,
     Rect open,
     BorderRadius closedRadius,
-    BorderRadius openRadius,
     double progress,
   ) {
     return _ZoomFrame(
       rect: Rect.lerp(closed, open, progress)!,
-      radius: BorderRadius.lerp(
-        closedRadius,
-        openRadius,
-        clampDouble(progress, 0, 1),
-      )!,
+      radius: closedRadius * (1 - clampDouble(progress, 0, 1)),
       shadowSigma: lerpDouble(_closedShadowSigma, _openShadowSigma, progress)!,
       shadowDy: lerpDouble(_closedShadowDy, _openShadowDy, progress)!,
     );
@@ -1058,11 +1012,11 @@ class _RenderContainerTransition extends RenderBox
       _cut = null;
       return;
     }
-    final (closed, open, closedRadius, openRadius) = _ends;
+    final (closed, open, closedRadius) = _ends;
     _cut = (
       at: progress,
-      opening: _openingFrame(closed, open, closedRadius, openRadius, progress),
-      closing: _closingFrame(closed, open, closedRadius, openRadius, progress),
+      opening: _openingFrame(closed, open, closedRadius, progress),
+      closing: _closingFrame(closed, open, closedRadius, progress),
     );
   }
 

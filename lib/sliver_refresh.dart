@@ -7,6 +7,7 @@ import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/loading.dart';
+import 'package:prism_ui/scroll_behavior.dart';
 import 'package:prism_ui/theme_data.dart';
 
 class RefreshScrollView extends StatefulWidget {
@@ -129,7 +130,7 @@ class _RefreshScrollViewState extends State<RefreshScrollView> {
           controller: widget.controller,
           physics: enabled || widget.bounces
               ? const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
+                  parent: PromptScrollPhysics(parent: BouncingScrollPhysics()),
                 )
               : null,
           scrollCacheExtent: widget.scrollCacheExtent,
@@ -279,7 +280,10 @@ class _RefreshIndicator extends StatefulWidget {
 }
 
 class _RefreshIndicatorState extends State<_RefreshIndicator>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, ProgressMixin {
+  @override
+  bool get turns => widget.held;
+
   late final _motion = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 320),
@@ -296,6 +300,7 @@ class _RefreshIndicatorState extends State<_RefreshIndicator>
     super.didUpdateWidget(oldWidget);
     if (widget.held != oldWidget.held || widget.armed != oldWidget.armed) {
       _animate();
+      updateTurning();
     }
   }
 

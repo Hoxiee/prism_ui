@@ -67,6 +67,31 @@ void main() {
     expect(rebuilds, 0);
   });
 
+  testWidgets('a pill takes the corner of the block it stands in for', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const TestApp(
+        child: Column(
+          children: [
+            SkeletonPill(width: 40, height: 40),
+            SkeletonPill(width: 40, height: 40, corner: 10),
+          ],
+        ),
+      ),
+    );
+
+    final shapes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(SkeletonPill),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => (box.decoration as ShapeDecoration).shape);
+    expect(shapes, [AppShape.full, AppShape.all(10)]);
+  });
+
   testWidgets('holds still when animations are turned off', (tester) async {
     await tester.pumpWidget(line(disableAnimations: true));
     await tester.pumpAndSettle();

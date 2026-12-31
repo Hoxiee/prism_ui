@@ -34,10 +34,10 @@ class SectionsView extends StatelessWidget {
     required int this.itemCount,
     required IndexedWidgetBuilder this.itemBuilder,
     this.bottom = 16,
-    this.controller,
   }) : banner = null,
        children = null,
-       shrinkWrap = false;
+       shrinkWrap = false,
+       controller = null;
 
   final Widget? banner;
   final List<Widget>? children;

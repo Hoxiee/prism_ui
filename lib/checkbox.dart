@@ -48,7 +48,6 @@ class Checkbox extends StatelessWidget {
             child: PressRegion(
               onTap: enabled ? () => onChanged(value != true) : null,
               shape: AppShape.circle,
-              excludeFromSemantics: true,
               child: Center(
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(end: checked ? 1 : 0),

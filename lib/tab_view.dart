@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -96,23 +95,11 @@ class TabBarView extends StatefulWidget {
     super.key,
     required this.children,
     required this.controller,
-    this.physics,
-    this.dragStartBehavior = DragStartBehavior.start,
-    this.viewportFraction = 1.0,
-    this.clipBehavior = Clip.hardEdge,
   });
 
   final TabController controller;
 
   final List<Widget> children;
-
-  final ScrollPhysics? physics;
-
-  final DragStartBehavior dragStartBehavior;
-
-  final double viewportFraction;
-
-  final Clip clipBehavior;
 
   @override
   State<TabBarView> createState() => _TabBarViewState();
@@ -134,10 +121,6 @@ class _TabBarViewState extends State<TabBarView> {
 
   void _updateTabController() {
     final TabController newController = widget.controller;
-    assert(() {
-      return true;
-    }());
-
     if (newController == _controller) {
       return;
     }
@@ -179,10 +162,7 @@ class _TabBarViewState extends State<TabBarView> {
     _updateTabController();
     _currentIndex = _controller!.index;
     if (_pageController == null) {
-      _pageController = PageController(
-        initialPage: _currentIndex!,
-        viewportFraction: widget.viewportFraction,
-      );
+      _pageController = PageController(initialPage: _currentIndex!);
     } else {
       _pageController!.jumpToPage(_currentIndex!);
     }
@@ -195,13 +175,6 @@ class _TabBarViewState extends State<TabBarView> {
       _updateTabController();
       _currentIndex = _controller!.index;
       _jumpToPage(_currentIndex!);
-    }
-    if (widget.viewportFraction != oldWidget.viewportFraction) {
-      _pageController?.dispose();
-      _pageController = PageController(
-        initialPage: _currentIndex!,
-        viewportFraction: widget.viewportFraction,
-      );
     }
     // While a warp is under way, we stop updating the tab page contents.
     // This is tracked in https://github.com/flutter/flutter/issues/31269.
@@ -370,12 +343,10 @@ class _TabBarViewState extends State<TabBarView> {
     return NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
       child: PageView(
-        dragStartBehavior: widget.dragStartBehavior,
-        clipBehavior: widget.clipBehavior,
         controller: _pageController,
-        physics: widget.physics == null
-            ? const PageScrollPhysics().applyTo(const ClampingScrollPhysics())
-            : const PageScrollPhysics().applyTo(widget.physics),
+        physics: const PageScrollPhysics().applyTo(
+          const ClampingScrollPhysics(),
+        ),
         children: _childrenWithKey,
       ),
     );

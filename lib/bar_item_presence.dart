@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
@@ -10,16 +8,14 @@ import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/sheet_navigator.dart';
 import 'package:prism_ui/page_transition.dart';
 
-/// SwiftUI's glass toolbar springs an item in from 1.2 and a blur of 10 a
-/// frame after its page first moves, which is when a ticker started then
-/// first ticks. Only ultra glass blurs: each glyph's takes a layer and its own
-/// render passes and textures on every frame of a push or pop.
+/// SwiftUI's glass toolbar springs an item in from 1.2 a frame after its page
+/// first moves, which is when a ticker started then first ticks. Its blur of 10
+/// is left out: it took each glyph its own render passes on every frame.
 final _presenceSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 416),
   bounce: 0.25,
 );
 const _absentScale = 1.2;
-const _absentBlur = 10.0;
 const _swappedGlyphScale = 0.2;
 
 // The items of the page leaving and of the page in overlap as they cross-fade,
@@ -852,27 +848,17 @@ class _BarItemGlyphState extends State<BarItemGlyph> {
     if (scope == null) {
       return own;
     }
-    final blurs =
-        LiquidGlassScope.of(context) &&
-        LiquidGlassScope.qualityOf(context) == LiquidGlassQuality.ultra;
     final swapped = scope.swapped;
     if (swapped == null) {
-      if (!blurs) {
-        return own;
-      }
-      return AnimatedBuilder(
-        animation: scope.presence,
-        builder: (_, child) => _blurAbsent(scope.presence.value, child!),
-        child: own,
-      );
+      return own;
     }
     return AnimatedBuilder(
       animation: scope.swap,
       builder: (_, child) => Stack(
         alignment: Alignment.center,
         children: [
-          _GlyphSwap(shown: 1 - scope.swap.value, blurs: blurs, child: swapped),
-          _GlyphSwap(shown: scope.swap.value, blurs: blurs, child: child!),
+          _GlyphSwap(shown: 1 - scope.swap.value, child: swapped),
+          _GlyphSwap(shown: scope.swap.value, child: child!),
         ],
       ),
       child: own,
@@ -880,24 +866,10 @@ class _BarItemGlyphState extends State<BarItemGlyph> {
   }
 }
 
-Widget _blurAbsent(double shown, Widget child) {
-  final sigma = _absentBlur * clampDouble(1 - shown, 0, 1);
-  return ImageFiltered(
-    enabled: sigma > 0,
-    imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-    child: child,
-  );
-}
-
 class _GlyphSwap extends StatelessWidget {
-  const _GlyphSwap({
-    required this.shown,
-    required this.blurs,
-    required this.child,
-  });
+  const _GlyphSwap({required this.shown, required this.child});
 
   final double shown;
-  final bool blurs;
   final Widget child;
 
   @override
@@ -906,7 +878,7 @@ class _GlyphSwap extends StatelessWidget {
       opacity: clampDouble(shown, 0, 1),
       child: Transform.scale(
         scale: _swappedGlyphScale + (1 - _swappedGlyphScale) * shown,
-        child: blurs ? _blurAbsent(shown, child) : child,
+        child: child,
       ),
     );
   }

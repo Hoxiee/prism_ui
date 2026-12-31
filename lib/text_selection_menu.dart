@@ -4,10 +4,61 @@ import 'package:flutter/widgets.dart';
 
 import 'package:prism_ui/edit_menu.dart';
 import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/l10n.dart';
 import 'package:prism_ui/popup.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/text_selection_controls.dart';
+
+/// iOS's edit menu by touch about [selection], or a [PopupMenu] by pointer
+/// under [pointOf], over the navigator of [owner]. The route disposes of
+/// [items] and [selection].
+PopupRoute<void> selectionMenuRoute(
+  BuildContext owner, {
+  required ValueNotifier<List<PopupMenuItem>> items,
+  required ValueNotifier<Rect> selection,
+  required ValueGetter<Offset> pointOf,
+  Rect? avoid,
+  bool follows = false,
+}) {
+  final barrierLabel = UiLocalizations.of(owner).close;
+  final elevated = ElevatedSurfaceTheme.isIn(owner);
+  final route = isDesktopPlatform
+      ? AnchoredPopupRoute<void>(
+          barrierLabel: barrierLabel,
+          placement: PopupPlacement.belowPoint,
+          modal: false,
+          elevated: elevated,
+          anchorOf: () => pointOf() & Size.zero,
+          avoid: avoid,
+          // Otherwise a tap on an item reads as a tap outside, and the text
+          // drops its focus and selection before the item runs.
+          builder: (_) => TapRegion(
+            groupId: SelectableRegion,
+            child: TextFieldTapRegion(
+              child: ValueListenableBuilder(
+                valueListenable: items,
+                builder: (_, items, _) =>
+                    PopupMenu(key: ObjectKey(items), items: items),
+              ),
+            ),
+          ),
+        )
+      : EditMenuRoute(
+          barrierLabel: barrierLabel,
+          elevated: elevated,
+          follows: follows,
+          items: items,
+          selection: selection,
+        );
+  unawaited(
+    route.completed.whenComplete(() {
+      items.dispose();
+      selection.dispose();
+    }),
+  );
+  return route;
+}
 
 /// The selection menu of every text widget in place of the toolbar each
 /// platform draws its own way: iOS's edit menu by touch, a [PopupMenu] by
@@ -31,12 +82,15 @@ class TextSelectionMenu extends StatefulWidget {
         !(field.readOnly && field.obscureText) &&
         value.text.isNotEmpty &&
         !(selection.start == 0 && selection.end == value.text.length);
+    final canPaste = PasteScope.canPasteOf(context);
     return TextSelectionMenu(
       owner: state.context,
       anchors: state.contextMenuAnchors,
       buttonItems: [
         for (final item in state.contextMenuButtonItems)
-          if (item.type != ContextMenuButtonType.selectAll) item,
+          if (item.type != ContextMenuButtonType.selectAll &&
+              (canPaste || item.type != ContextMenuButtonType.paste))
+            item,
         if (!isDesktopPlatform &&
             selection.isCollapsed &&
             canSelectAll &&
@@ -236,33 +290,24 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
     if (items.isEmpty || navigator == null || navigatorBox is! RenderBox) {
       return;
     }
-    final shown = _items = ValueNotifier(items);
-    final route = _route = isDesktopPlatform
-        ? _popupRoute(navigatorBox, shown)
-        : _editMenuRoute(shown);
-    unawaited(route.completed.whenComplete(shown.dispose));
-    unawaited(navigator.push(route).whenComplete(() => _handlePopped(route)));
-  }
-
-  EditMenuRoute _editMenuRoute(ValueNotifier<List<PopupMenuItem>> shown) {
-    final owner = widget.owner;
-    final selection = _selection = ValueNotifier(_anchorRect() ?? Rect.zero);
-    final route = EditMenuRoute(
-      barrierLabel: UiLocalizations.of(owner).close,
-      elevated: ElevatedSurfaceTheme.isIn(owner),
+    final secondary = widget.anchors.secondaryAnchor;
+    Offset point() => navigatorBox.globalToLocal(widget.anchors.primaryAnchor);
+    final route = _route = selectionMenuRoute(
+      owner,
+      items: _items = ValueNotifier(items),
+      selection: _selection = ValueNotifier(_anchorRect() ?? Rect.zero),
+      pointOf: point,
+      avoid: secondary == null
+          ? null
+          : Rect.fromPoints(point(), navigatorBox.globalToLocal(secondary)),
       follows: _closing[owner] != null,
-      items: shown,
-      selection: selection,
     );
     unawaited(
       route.completed.whenComplete(() {
-        if (identical(_closing[owner], route)) {
-          _closing[owner] = null;
-        }
-        selection.dispose();
+        if (identical(_closing[owner], route)) _closing[owner] = null;
       }),
     );
-    return route;
+    unawaited(navigator.push(route).whenComplete(() => _handlePopped(route)));
   }
 
   Rect? _anchorRect() {
@@ -282,43 +327,6 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
     if (rect != null) {
       _selection?.value = rect;
     }
-  }
-
-  PopupRoute<void> _popupRoute(
-    RenderBox navigatorBox,
-    ValueNotifier<List<PopupMenuItem>> shown,
-  ) {
-    Rect anchor() {
-      return navigatorBox.globalToLocal(widget.anchors.primaryAnchor) &
-          Size.zero;
-    }
-
-    final secondary = widget.anchors.secondaryAnchor;
-    return AnchoredPopupRoute<void>(
-      barrierLabel: UiLocalizations.of(widget.owner).close,
-      placement: PopupPlacement.belowPoint,
-      modal: false,
-      elevated: ElevatedSurfaceTheme.isIn(widget.owner),
-      anchorOf: anchor,
-      avoid: secondary == null
-          ? null
-          : Rect.fromPoints(
-              anchor().topLeft,
-              navigatorBox.globalToLocal(secondary),
-            ),
-      // Otherwise a tap on an item reads as a tap outside, and the text
-      // drops its focus and selection before the item runs.
-      builder: (_) => TapRegion(
-        groupId: SelectableRegion,
-        child: TextFieldTapRegion(
-          child: ValueListenableBuilder(
-            valueListenable: shown,
-            builder: (_, items, _) =>
-                PopupMenu(key: ObjectKey(items), items: items),
-          ),
-        ),
-      ),
-    );
   }
 
   void _handlePopped(PopupRoute<void> route) {

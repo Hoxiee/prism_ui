@@ -19,7 +19,10 @@ import 'package:prism_ui/measure.dart';
 import 'package:prism_ui/metrics.dart';
 import 'package:prism_ui/models.dart';
 import 'package:prism_ui/popup.dart';
+import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
+import 'package:prism_ui/surface.dart';
+import 'package:prism_ui/switch.dart';
 import 'package:prism_ui/theme_data.dart';
 
 import 'card.dart';
@@ -28,6 +31,7 @@ import 'sortable.dart';
 
 part 'list_row_separator.dart';
 part 'list_sections.dart';
+part 'list_segments.dart';
 part 'list_selected.dart';
 
 /// A section's title. Its actions stand bare in the accent color, as iOS sets
@@ -43,20 +47,18 @@ class ListHeader extends StatelessWidget {
   final String? caption;
   final List<IconButtonData> actions;
   final Widget? trailing;
-  final EdgeInsets? padding;
 
   const ListHeader({
     super.key,
     required this.title,
     this.caption,
-    this.padding,
     this.actions = const [],
     this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
-    final padding = this.padding ?? listHeaderPaddingOf(context);
+    final padding = listHeaderPaddingOf(context);
     final header = ListTextScope.of(context).header;
     final lineHeight = MeasureScope.of(context).textHeight(header);
     final caption = this.caption;
@@ -176,6 +178,52 @@ class HeaderWithActions extends StatelessWidget {
   }
 }
 
+// The hit target extends into the header gap, but the ink follows the glyph.
+class _HeaderActionShape extends OutlinedBorder {
+  const _HeaderActionShape(this.padding, {super.side});
+
+  final EdgeInsets padding;
+
+  Rect _bounds(Rect rect) {
+    final content = padding.deflateRect(rect);
+    final size = math.min(IconButton.minimumSize, content.shortestSide);
+    return Rect.fromCenter(center: content.center, width: size, height: size);
+  }
+
+  @override
+  _HeaderActionShape copyWith({BorderSide? side}) =>
+      _HeaderActionShape(padding, side: side ?? this.side);
+
+  @override
+  _HeaderActionShape scale(double t) => copyWith(side: side.scale(t));
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      AppShape.circle.getOuterPath(_bounds(rect));
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      AppShape.circle.copyWith(side: side).getInnerPath(_bounds(rect));
+
+  @override
+  bool get preferPaintInterior => true;
+
+  @override
+  void paintInterior(
+    Canvas canvas,
+    Rect rect,
+    Paint paint, {
+    TextDirection? textDirection,
+  }) {
+    AppShape.circle.paintInterior(canvas, _bounds(rect), paint);
+  }
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    AppShape.circle.copyWith(side: side).paint(canvas, _bounds(rect));
+  }
+}
+
 class _HeaderActions extends StatelessWidget {
   const _HeaderActions({required this.actions, required this.padding});
 
@@ -205,6 +253,7 @@ class _HeaderActions extends StatelessWidget {
         backgroundColor: Colors.transparent,
         minimumSize: Size.zero,
         padding: padding,
+        shape: _HeaderActionShape(padding),
         iconSize: HeaderWithActions._glyphSize,
         tapTargetSize: TapTargetSize.shrinkWrap,
         pressLook: PressLook.tint,
@@ -228,6 +277,7 @@ class _HeaderActions extends StatelessWidget {
               child: switch (data.menuItems) {
                 null => _button(context, data, data.onPressed),
                 final menuItems => PopupAnchor(
+                  bare: true,
                   targetBuilder: (open) => _button(context, data, open),
                   popupBuilder: (_) => PopupMenu(items: menuItems()),
                 ),

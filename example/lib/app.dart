@@ -80,6 +80,7 @@ class GalleryApp extends StatelessWidget {
     colorScheme: seededColorScheme(
       seedColor: settings.seed,
       brightness: brightness,
+      style: ColorStyle.vivid,
       contrast: settings.contrast,
     ),
   );
@@ -124,6 +125,14 @@ class GalleryShell extends StatelessWidget {
     final settings = SettingsScope.of(context);
     final compact = MediaQuery.sizeOf(context).width <= _compactWidth;
     final page = galleryPages[settings.page];
+    final destinations = [
+      for (final page in galleryPages)
+        NavigationDestination(
+          glyph: page.glyph,
+          label: page.title,
+          id: page.id,
+        ),
+    ];
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -143,14 +152,7 @@ class GalleryShell extends StatelessWidget {
               children: [
                 Expanded(child: SafeArea(bottom: false, child: body)),
                 NavigationDock(
-                  destinations: [
-                    for (final page in galleryPages)
-                      NavigationDockDestination(
-                        glyph: page.glyph,
-                        label: page.title,
-                        id: page.id,
-                      ),
-                  ],
+                  destinations: destinations,
                   selectedIndex: settings.page,
                   onSelected: (index) => settings.page = index,
                   labelBehavior:
@@ -161,10 +163,7 @@ class GalleryShell extends StatelessWidget {
           : Row(
               children: [
                 NavigationSidebar(
-                  destinations: [
-                    for (final page in galleryPages)
-                      SidebarDestination(glyph: page.glyph, label: page.title),
-                  ],
+                  destinations: destinations,
                   selectedIndex: settings.page,
                   expanded: settings.sidebarExpanded,
                   onSelected: (index) => settings.page = index,

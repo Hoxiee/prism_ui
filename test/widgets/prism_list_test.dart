@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/list.dart';
@@ -106,6 +107,39 @@ void main() {
 
     expect(built, isNotEmpty);
     expect(built.length, lessThan(100));
+  });
+
+  testWidgets('a layout looks at each row as often in a long list as in a '
+      'short one', (tester) async {
+    Future<double> looksPerRow(double height) async {
+      var looks = 0;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: CustomScrollView(
+            key: ValueKey(height),
+            slivers: [
+              SliverPrismList(
+                itemCount: 1000,
+                addRepaintBoundaries: false,
+                addSemanticIndexes: false,
+                itemBuilder: (_, _) => _CountedRow(
+                  onLook: () => looks++,
+                  child: SizedBox(height: height),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      final rows = find.byType(_CountedRow, skipOffstage: false);
+      looks = 0;
+      tester.renderObject(rows.first).parent!.markNeedsLayout();
+      await tester.pump();
+      return looks / rows.evaluate().length;
+    }
+
+    expect(await looksPerRow(5), closeTo(await looksPerRow(40), 2));
   });
 
   testWidgets('the gaps between rows do not misjudge the list', (tester) async {
@@ -434,6 +468,38 @@ void main() {
     expect(tester.getTopLeft(find.text('row 5000')).dy, 0);
   });
 
+  testWidgets(
+    'a prototype row sets the height of every row, at any text size',
+    (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MediaQuery(
+            key: ValueKey(scale),
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: PrismListView(
+                controller: controller,
+                itemCount: 5000,
+                prototypeItem: const Text('row'),
+                itemBuilder: (_, index) => Text('row $index'),
+              ),
+            ),
+          ),
+        );
+
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pump();
+
+        final last = tester.getRect(find.text('row 4999'));
+        expect(last.bottom, 600);
+        expect(controller.position.maxScrollExtent, 5000 * last.height - 600);
+      }
+    },
+  );
+
   testWidgets('the reorderable view lays its header and footer around the '
       'rows and reports a move', (tester) async {
     final moves = <(int, int)>[];
@@ -490,5 +556,28 @@ class _KeyedRowState extends State<_KeyedRow>
   Widget build(BuildContext context) {
     super.build(context);
     return const SizedBox(height: 50);
+  }
+}
+
+/// Tells of each look at its place among its siblings.
+class _CountedRow extends SingleChildRenderObjectWidget {
+  const _CountedRow({required this.onLook, super.child});
+
+  final VoidCallback onLook;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCountedRow(onLook);
+}
+
+class _RenderCountedRow extends RenderProxyBox {
+  _RenderCountedRow(this.onLook);
+
+  final VoidCallback onLook;
+
+  @override
+  ParentData? get parentData {
+    onLook();
+    return super.parentData;
   }
 }

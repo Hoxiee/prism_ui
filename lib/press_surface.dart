@@ -10,6 +10,15 @@ import 'package:prism_ui/press_sparkle.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
 
+/// The shapes a surface takes while held, focused by key or hovered, as a row
+/// of a Material 3 Expressive segmented list morphs between them. Its hover
+/// and focus lay Material's state layers as well.
+typedef StateShapes = ({
+  OutlinedBorder pressed,
+  OutlinedBorder focused,
+  OutlinedBorder hovered,
+});
+
 /// A surface that answers a press with ink or a tint, rings
 /// itself when a key or remote moves focus to it, and eases between fills.
 /// See Press in `.agents/surfaces.md`.
@@ -18,6 +27,7 @@ class PressSurface extends StatefulWidget {
     super.key,
     required this.fill,
     required this.shape,
+    this.stateShapes,
     this.look = PressLook.ink,
     this.side = BorderSide.none,
     this.ringColor,
@@ -47,7 +57,12 @@ class PressSurface extends StatefulWidget {
   );
 
   final Color fill;
+
+  /// The shape at rest.
   final OutlinedBorder shape;
+
+  /// Morphed to from [shape], along [lookMotion].
+  final StateShapes? stateShapes;
   final PressLook look;
 
   /// Drawn round [shape] whenever the focus ring is not.
@@ -123,6 +138,8 @@ class _PressSurfaceState extends State<PressSurface>
   int? _pointer;
   Timer? _reveal;
   bool _focused = false;
+  bool _held = false;
+  AnimationController? _morph;
   bool _watchingKeys = false;
 
   ValueListenable<TickerModeData>? _tickerMode;
@@ -180,6 +197,7 @@ class _PressSurfaceState extends State<PressSurface>
     _press?.dispose();
     _lookCurve?.dispose();
     _lookMotion?.dispose();
+    _morph?.dispose();
     super.dispose();
   }
 
@@ -251,6 +269,7 @@ class _PressSurfaceState extends State<PressSurface>
       setState(() => _press = AnimationController(vsync: this));
     }
     _press!.animateTo(1, duration: context.motionDuration(_inkFade));
+    _setHeld(true);
     widget.statesController?.update(WidgetState.pressed, true);
   }
 
@@ -288,11 +307,23 @@ class _PressSurfaceState extends State<PressSurface>
     } else {
       press.value = 1;
     }
+    _setHeld(true);
     widget.statesController?.update(WidgetState.pressed, true);
+  }
+
+  void _setHeld(bool held) {
+    if (_held == held) {
+      return;
+    }
+    _held = held;
+    if (widget.stateShapes != null) {
+      setState(() {});
+    }
   }
 
   void _releasePress() {
     _inkHeld = false;
+    _setHeld(false);
     _reveal?.cancel();
     _reveal = null;
     final press = _press;
@@ -327,6 +358,7 @@ class _PressSurfaceState extends State<PressSurface>
     _reveal?.cancel();
     _reveal = null;
     _press?.value = 0;
+    _setHeld(false);
     widget.statesController?.update(WidgetState.pressed, false);
   }
 
@@ -354,12 +386,13 @@ class _PressSurfaceState extends State<PressSurface>
     }
   }
 
+  bool get _ringed =>
+      _focused &&
+      (RemoteFocusAdapter.isEnabledOf(context) ||
+          FocusMovedByKey.instance.value);
+
   BorderSide _sideOf(ColorScheme colorScheme) {
-    final ringed =
-        _focused &&
-        (RemoteFocusAdapter.isEnabledOf(context) ||
-            FocusMovedByKey.instance.value);
-    if (!ringed) {
+    if (!_ringed) {
       return widget.side;
     }
     return focusRingSide(
@@ -398,6 +431,10 @@ class _PressSurfaceState extends State<PressSurface>
 
   static const _inkAlpha = 0.1;
 
+  // Material 3's state layers.
+  static const _stateHoverAlpha = 0.08;
+  static const _stateFocusAlpha = 0.1;
+
   bool _canRequestFocus(BuildContext context) =>
       _enabled ||
       MediaQuery.maybeNavigationModeOf(context) == NavigationMode.directional;
@@ -406,16 +443,38 @@ class _PressSurfaceState extends State<PressSurface>
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     _tap.gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
+    final stateShapes = widget.stateShapes;
     _moveLook((
-      fill: widget.fill,
+      fill: stateShapes != null && _ringed
+          ? Color.alphaBlend(
+              colorScheme.onSurface.withValues(alpha: _stateFocusAlpha),
+              widget.fill,
+            )
+          : widget.fill,
       side: _sideOf(colorScheme),
       foreground: widget.foreground,
     ));
+    var shape = widget.shape;
+    OutlinedBorder? hoveredShape;
+    if (stateShapes != null) {
+      (_morph ??= AnimationController(vsync: this, value: 1)).duration = context
+          .motionDuration(PressSurface.lookMotion.duration);
+      if (_held) {
+        shape = stateShapes.pressed;
+      } else if (_ringed) {
+        shape = stateShapes.focused;
+      } else {
+        hoveredShape = stateShapes.hovered;
+      }
+    }
     final look = _look!;
     final previousLook = _previousLook ?? look;
     final transition = _lookCurve ?? kAlwaysCompleteAnimation;
     return CardSurface(
-      shape: widget.shape,
+      shape: shape,
+      hoveredShape: hoveredShape,
+      morph: stateShapes == null ? null : _morph,
+      morphCurve: PressSurface.lookMotion.curve,
       fill: look.fill,
       previousFill: previousLook.fill,
       side: look.side,
@@ -423,7 +482,9 @@ class _PressSurfaceState extends State<PressSurface>
       transition: transition,
       pressed: _press ?? kAlwaysDismissedAnimation,
       hover: widget.showsHover && widget.look != PressLook.none
-          ? colorScheme.onSurface.withValues(alpha: _hoverAlpha)
+          ? colorScheme.onSurface.withValues(
+              alpha: stateShapes == null ? _hoverAlpha : _stateHoverAlpha,
+            )
           : const Color(0x00000000),
       sparkles: _sparkles,
       inkColor: (widget.inkColor ?? widget.foreground ?? colorScheme.onSurface)

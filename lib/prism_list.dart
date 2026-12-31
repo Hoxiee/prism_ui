@@ -16,7 +16,13 @@ class SliverPrismList extends StatelessWidget {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final double gap;
+
+  /// For a table alone. Rows of a list stand by their content.
   final double? itemExtent;
+
+  /// A real row every other one stands as tall as, laid out once to measure,
+  /// for a long list whose rows differ too much for [estimatedItemExtent].
+  final Widget? prototypeItem;
   final double estimatedItemExtent;
   final ChildIndexGetter? findChildIndexCallback;
   final ListController? listController;
@@ -25,6 +31,9 @@ class SliverPrismList extends StatelessWidget {
   /// Off where nothing in a row asks to be kept alive, which spares each row
   /// the elements that would listen for it.
   final bool addAutomaticKeepAlives;
+
+  /// Off where a row holds several items that each carry their own index.
+  final bool addSemanticIndexes;
   final bool anchorAtEnd;
 
   const SliverPrismList({
@@ -33,13 +42,19 @@ class SliverPrismList extends StatelessWidget {
     required this.itemBuilder,
     this.gap = 0,
     this.itemExtent,
+    this.prototypeItem,
     this.estimatedItemExtent = SliverPrismList.defaultEstimatedItemExtent,
     this.findChildIndexCallback,
     this.listController,
     this.addRepaintBoundaries = true,
     this.addAutomaticKeepAlives = true,
+    this.addSemanticIndexes = true,
     this.anchorAtEnd = false,
-  }) : assert(listController == null || (gap == 0 && itemExtent == null));
+  }) : assert(listController == null || (gap == 0 && itemExtent == null)),
+       assert(
+         prototypeItem == null ||
+             (gap == 0 && itemExtent == null && listController == null),
+       );
 
   // SuperSliverList takes a nonzero estimate for no index as every row's.
   double _estimate(int? index, double crossAxisExtent) {
@@ -62,6 +77,7 @@ class SliverPrismList extends StatelessWidget {
         findChildIndexCallback: findChildIndexCallback,
         addRepaintBoundaries: addRepaintBoundaries,
         addAutomaticKeepAlives: addAutomaticKeepAlives,
+        addSemanticIndexes: addSemanticIndexes,
       );
     }
     final findChildIndex = findChildIndexCallback;
@@ -78,6 +94,7 @@ class SliverPrismList extends StatelessWidget {
             },
       addRepaintBoundaries: addRepaintBoundaries,
       addAutomaticKeepAlives: addAutomaticKeepAlives,
+      addSemanticIndexes: addSemanticIndexes,
       semanticIndexCallback: (_, index) => index.isEven ? index ~/ 2 : null,
     );
   }
@@ -88,6 +105,12 @@ class SliverPrismList extends StatelessWidget {
     if (itemExtent != null && gap == 0) {
       return SliverFixedExtentList(
         itemExtent: itemExtent,
+        delegate: _delegate(),
+      );
+    }
+    if (prototypeItem case final prototypeItem?) {
+      return SliverPrototypeExtentList(
+        prototypeItem: prototypeItem,
         delegate: _delegate(),
       );
     }
@@ -104,7 +127,10 @@ class PrismListView extends BoxScrollView {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final double gap;
+
+  /// For a table alone; see [SliverPrismList.itemExtent].
   final double? itemExtent;
+  final Widget? prototypeItem;
   final double estimatedItemExtent;
   final ChildIndexGetter? findChildIndexCallback;
   final ListController? listController;
@@ -126,6 +152,7 @@ class PrismListView extends BoxScrollView {
     required this.itemBuilder,
     this.gap = 0,
     this.itemExtent,
+    this.prototypeItem,
     this.estimatedItemExtent = SliverPrismList.defaultEstimatedItemExtent,
     this.findChildIndexCallback,
     this.listController,
@@ -140,6 +167,7 @@ class PrismListView extends BoxScrollView {
       itemBuilder: itemBuilder,
       gap: gap,
       itemExtent: itemExtent,
+      prototypeItem: prototypeItem,
       estimatedItemExtent: estimatedItemExtent,
       findChildIndexCallback: findChildIndexCallback,
       listController: listController,
@@ -159,7 +187,7 @@ class SliverPrismReorderableList extends SliverReorderableList {
     required super.itemCount,
     required super.onReorderItem,
     super.proxyDecorator,
-    super.itemExtent,
+    super.prototypeItem,
     this.estimatedItemExtent = SliverPrismList.defaultEstimatedItemExtent,
   });
 
@@ -193,7 +221,7 @@ class PrismReorderableListView extends StatelessWidget {
 
   /// Ends the list, under the rows.
   final String? footer;
-  final double? itemExtent;
+  final Widget? prototypeItem;
   final double estimatedItemExtent;
   final ScrollController? controller;
   final EdgeInsetsGeometry? padding;
@@ -207,7 +235,7 @@ class PrismReorderableListView extends StatelessWidget {
     required this.proxyDecorator,
     this.header,
     this.footer,
-    this.itemExtent,
+    this.prototypeItem,
     this.estimatedItemExtent = SliverPrismList.defaultEstimatedItemExtent,
     this.controller,
     this.padding,
@@ -232,7 +260,7 @@ class PrismReorderableListView extends StatelessWidget {
                 itemBuilder: itemBuilder,
                 onReorderItem: onReorderItem,
                 proxyDecorator: proxyDecorator,
-                itemExtent: itemExtent,
+                prototypeItem: prototypeItem,
                 estimatedItemExtent: estimatedItemExtent,
               ),
               if (footer != null)

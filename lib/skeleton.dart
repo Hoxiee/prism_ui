@@ -37,12 +37,19 @@ class SkeletonText extends StatelessWidget {
   }
 }
 
-/// A pulsing pill that holds the place of a block of a known size.
+/// A pulsing block, a pill unless given a [corner], that holds the place of one
+/// of a known size.
 class SkeletonPill extends StatefulWidget {
-  const SkeletonPill({super.key, required this.width, required this.height});
+  const SkeletonPill({
+    super.key,
+    required this.width,
+    required this.height,
+    this.corner = AppCorner.full,
+  });
 
   final double width;
   final double height;
+  final double corner;
 
   @override
   State<SkeletonPill> createState() => _SkeletonPillState();
@@ -91,7 +98,7 @@ class _SkeletonPillState extends State<SkeletonPill>
     final bar = DecoratedBox(
       decoration: ShapeDecoration(
         color: context.colorScheme.surfaceContainerHighest,
-        shape: AppShape.full,
+        shape: AppShape.all(widget.corner),
       ),
     );
     return ExcludeSemantics(

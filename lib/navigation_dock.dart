@@ -14,6 +14,8 @@ import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/lens_content.dart';
+import 'package:prism_ui/navigation_destination.dart';
+import 'package:prism_ui/rubber_band.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -116,11 +118,6 @@ final _glowInSpring = SpringDescription.withDurationAndBounce(
 final _glowOutSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 500),
 );
-
-double _rubberBand(double overshoot, double limit) {
-  final pull = 1 - 1 / (overshoot.abs() * 0.55 / limit + 1);
-  return limit * pull * overshoot.sign;
-}
 
 double _saturate(double value) => 1 - 2 / (math.exp(2 * value) + 1);
 
@@ -245,15 +242,14 @@ class _DockLayout {
 
   /// Where [dx] lies, in destinations: whole at their centers and in
   /// proportion between them.
-  double positionOf(double dx) {
-    if (cells.isEmpty) {
-      return 0;
-    }
+  static double positionOf(double dx, List<double> live) {
+    if (live.length < 2) return 0;
     var index = 0;
-    while (index < _last - 1 && dx > centers[index + 1]) {
+    while (index < live.length - 2 && dx > live[index + 1]) {
       index++;
     }
-    return index + (dx - centers[index]) / pitchAt(index.toDouble());
+    final span = live[index + 1] - live[index];
+    return span > 0 ? index + (dx - live[index]) / span : index.toDouble();
   }
 
   /// The lens's box when at [position], from the bar's inner start edge.
@@ -457,7 +453,7 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
 
 // A soft, wide drop in the manner of iOS rather than a Material elevation.
 List<BoxShadow> dockShadows(ColorScheme colorScheme) {
-  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+  final strength = shadowStrengthOf(colorScheme);
   return [
     BoxShadow(
       color: colorScheme.shadow.withValues(alpha: 0.08 * strength),
@@ -534,22 +530,6 @@ enum NavigationDestinationLabelBehavior {
   onlyShowSelected,
 }
 
-class NavigationDockDestination {
-  const NavigationDockDestination({
-    required this.glyph,
-    required this.label,
-    this.id,
-    this.group = 0,
-  });
-
-  final Glyph glyph;
-  final String label;
-  final Object? id;
-  final int group;
-
-  Object get identity => id ?? glyph;
-}
-
 class NavigationDock extends StatelessWidget {
   const NavigationDock({
     super.key,
@@ -559,7 +539,7 @@ class NavigationDock extends StatelessWidget {
     this.labelBehavior = NavigationDestinationLabelBehavior.alwaysShow,
   });
 
-  final List<NavigationDockDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final NavigationDestinationLabelBehavior labelBehavior;
@@ -613,35 +593,19 @@ class NavigationDock extends StatelessWidget {
             children: [
               Flexible(
                 child: _HitSlop(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final grouped =
-                          destinations
-                              .map((item) => item.group)
-                              .toSet()
-                              .length >
-                          1;
-                      final targetWidth = math.min(
-                        constraints.maxWidth,
-                        destinations.length >= _fullWidthCount && !grouped
-                            ? _widestPhone - _edgeMargin * 2
-                            : destinations.length * _maxItemExtent +
-                                  _barPadding * 4,
-                      );
-                      return AnimatedContainer(
-                        duration: context.motionDuration(
-                          const Duration(milliseconds: 280),
-                        ),
-                        curve: Curves.easeOutCubic,
-                        width: targetWidth,
-                        child: FloatingNavigationBar(
-                          destinations: destinations,
-                          selectedIndex: selectedIndex,
-                          onSelected: onSelected,
-                          labelBehavior: labelBehavior,
-                        ),
-                      );
-                    },
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: destinations.length >= _fullWidthCount
+                          ? _widestPhone - _edgeMargin * 2
+                          : destinations.length * _maxItemExtent +
+                                _barPadding * 4,
+                    ),
+                    child: FloatingNavigationBar(
+                      destinations: destinations,
+                      selectedIndex: selectedIndex,
+                      onSelected: onSelected,
+                      labelBehavior: labelBehavior,
+                    ),
                   ),
                 ),
               ),
@@ -865,8 +829,8 @@ class _ElasticPressState extends State<ElasticPress>
                 position.dy.clamp(panel.top, panel.bottom),
               )
         : position - _origin;
-    _pullX.springTo(_rubberBand(pull.dx, limit), _trackSpring);
-    _pullY.springTo(_rubberBand(pull.dy, limit), _trackSpring);
+    _pullX.springTo(rubberBand(pull.dx, limit), _trackSpring);
+    _pullY.springTo(rubberBand(pull.dy, limit), _trackSpring);
   }
 
   void _handlePointerEnd(PointerEvent event) {
@@ -993,16 +957,14 @@ class _ElasticHoverState extends State<ElasticHover> {
 
 /// Leaves a press on the button inside to [ElasticPress].
 class ElasticButton extends StatelessWidget {
-  const ElasticButton({super.key, this.enabled = true, required this.child});
+  const ElasticButton({super.key, required this.child});
 
-  final bool enabled;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     const unlit = ButtonStyle(pressLook: PressLook.none);
     return ElasticPress(
-      enabled: enabled,
       child: ButtonTheme.merge(
         data: const ButtonThemeData(
           icon: unlit,
@@ -1167,7 +1129,7 @@ class FloatingNavigationBar extends StatefulWidget {
     this.position,
   });
 
-  final List<NavigationDockDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final NavigationDestinationLabelBehavior labelBehavior;
@@ -1196,17 +1158,15 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   late final Listenable _barMotion = Listenable.merge([_swell, _stretch]);
   late final Listenable _motion = Listenable.merge([_lens, _lift, _jelly]);
   late final Listenable _hoverMotion = Listenable.merge([_hover, _hoverShow]);
-  final List<_Spring> _parallax = [];
-  final Map<Object, _Spring> _reveal = {};
-  late final _Spring _stillParallax = _Spring(this, 0);
+  final _effects = <Object, ({_Spring parallax, _Spring reveal})>{};
   late final NavSlots<Object> _slots = NavSlots<Object>(
     vsync: this,
     spring: _travelSpring,
   );
-  Map<Object, NavigationDockDestination> _destinationById = {};
-  final Map<Object, NavigationDockDestination> _snapshots = {};
-  bool _seededSlots = false;
+  late List<Object> _liveKeys;
+  final Map<Object, NavigationDestination> _snapshots = {};
   bool _lifted = false;
+  LiquidGlassMotion? _glassMotion;
   int? _pointer;
   int? _pressedIndex;
   Object? _pressedIdentity;
@@ -1226,7 +1186,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   final Map<Object, double> _cellOf = {};
   ({
     List<String> labels,
-    TextStyle style,
+    TextStyle? style,
     TextScaler scaler,
     TextDirection direction,
     Locale? locale,
@@ -1236,7 +1196,9 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   // Text layout is the dear part of setting out the bar, so it runs only when
   // a label or what shapes it changes, not on every rebuild.
-  List<({double width, double height})> _measureLabels(TextStyle style) {
+  List<({double width, double height})> _measureLabels(TextStyle labelStyle) {
+    final boldText = MediaQuery.boldTextOf(context);
+    final style = drawnTextStyle(labelStyle, boldText: boldText);
     final key = (
       labels: [
         for (final destination in widget.destinations) destination.label,
@@ -1355,6 +1317,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     if (_slotsLayout.centers.length != slots.length) {
       return const [];
     }
+    if (slots.length == widget.destinations.length) return _slotsLayout.centers;
     return [
       for (var index = 0; index < slots.length; index++)
         if (!slots[index].leaving) _slotsLayout.centers[index],
@@ -1385,11 +1348,31 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     widget.position?.addListener(_syncPosition);
     _syncPosition();
     _syncDestinations(seed: true);
-    _syncParallax();
-    _syncReveal();
+    _syncEffects();
   }
 
   void _remeasureLabels() => setState(() => _measuredFor = null);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _holdGlass();
+  }
+
+  // A muted lens never lands, so a page pushed over the bar lets go of it.
+  void _holdGlass() {
+    final landing =
+        TickerMode.valuesOf(context).enabled && _lifted && _pointer == null;
+    if (landing == (_glassMotion != null)) {
+      return;
+    }
+    if (landing) {
+      _glassMotion = LiquidGlassHost.motionOf(context)?..hold(this);
+    } else {
+      _glassMotion?.stop(this);
+      _glassMotion = null;
+    }
+  }
 
   @override
   void didUpdateWidget(covariant FloatingNavigationBar oldWidget) {
@@ -1397,7 +1380,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     if (_pressedIndex case final index?) {
       final before = oldWidget.destinations[index];
       final after = widget.destinations.elementAtOrNull(index);
-      if (before.glyph != after?.glyph || before.label != after?.label) {
+      if (before.id == null &&
+          (after?.id != null ||
+              before.glyph != after?.glyph ||
+              before.label != after?.label)) {
         _endPress();
       }
     }
@@ -1407,15 +1393,12 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       _syncPosition();
     }
     _syncDestinations();
-    _syncParallax();
-    _syncReveal();
+    _syncEffects();
     final pressedIdentity = _pressedIdentity;
     if (pressedIdentity != null) {
       final livePressedIndex = _activeIndexFor(pressedIdentity);
       if (livePressedIndex < 0) {
-        _pressedIdentity = null;
-        _pressedIndex = null;
-        _dragging = false;
+        _endPress();
       } else {
         _pressedIndex = livePressedIndex;
         _lens.springTo(livePressedIndex.toDouble(), _travelSpring);
@@ -1431,12 +1414,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   @override
   void dispose() {
     widget.position?.removeListener(_syncPosition);
-    for (final parallax in _parallax) {
-      parallax.dispose();
-    }
-    _stillParallax.dispose();
-    for (final reveal in _reveal.values) {
-      reveal.dispose();
+    _glassMotion?.stop(this);
+    for (final effect in _effects.values) {
+      effect.parallax.dispose();
+      effect.reveal.dispose();
     }
     _slots
       ..removeListener(_slotsChanged)
@@ -1490,9 +1471,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       _jelly,
       _glow,
       _glowSpread,
-      ..._parallax,
-      _stillParallax,
-      ..._reveal.values,
+      for (final effect in _effects.values) ...[effect.parallax, effect.reveal],
     ];
     for (final spring in springs) {
       spring.reduceMotion = reduceMotion;
@@ -1502,37 +1481,38 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   void _slotsChanged() {
     if (!mounted) return;
-    final live = _slots.slots.map((slot) => slot.key).toSet();
-    _snapshots.removeWhere((key, _) => !live.contains(key));
-    _cellOf.removeWhere((key, _) => !live.contains(key));
-    _syncParallax();
-    _syncReveal();
+    if (_slots.slots.length < _effects.length) {
+      final live = {for (final slot in _slots.slots) slot.key};
+      _effects.removeWhere((key, effect) {
+        if (live.contains(key)) return false;
+        effect.parallax.dispose();
+        effect.reveal.dispose();
+        _snapshots.remove(key);
+        _cellOf.remove(key);
+        return true;
+      });
+    }
     setState(() {});
   }
 
   void _syncDestinations({bool seed = false}) {
-    _snapshots.addAll(_destinationById);
     final occurrences = <Object, int>{};
-    final keys = [
+    _liveKeys = [
       for (final destination in widget.destinations)
         _slotKey(destination, occurrences),
     ];
-    _destinationById = {
-      for (final (index, destination) in widget.destinations.indexed)
-        keys[index]: destination,
-    };
-    _snapshots.addAll(_destinationById);
-    final ids = _destinationById.keys.toList();
-    if (!_seededSlots || seed) {
-      _slots.seed(ids);
-      _seededSlots = true;
+    for (final (index, destination) in widget.destinations.indexed) {
+      _snapshots[_liveKeys[index]] = destination;
+    }
+    if (seed) {
+      _slots.seed(_liveKeys);
     } else {
-      _slots.sync(ids);
+      _slots.sync(_liveKeys);
     }
   }
 
   Object _slotKey(
-    NavigationDockDestination destination,
+    NavigationDestination destination,
     Map<Object, int> occurrences,
   ) {
     final identity = destination.identity;
@@ -1545,46 +1525,22 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     return (glyph: identity, occurrence: occurrence);
   }
 
-  List<Object> get _liveKeys {
-    final occurrences = <Object, int>{};
-    return [
-      for (final destination in widget.destinations)
-        _slotKey(destination, occurrences),
-    ];
-  }
-
   int _activeIndexFor(Object? identity) => _liveKeys.indexOf(identity!);
 
-  void _syncParallax() {
-    final count = widget.destinations.length;
-    while (_parallax.length > count) {
-      _parallax.removeLast().dispose();
-    }
-    while (_parallax.length < count) {
-      _parallax.add(_Spring(this, 0));
-    }
-  }
-
-  void _syncReveal() {
-    final slots = _slots.slots;
-    final live = {for (final slot in slots) slot.key};
-    _reveal.removeWhere((key, reveal) {
-      if (live.contains(key)) return false;
-      reveal.dispose();
-      return true;
-    });
-    final liveKeys = _liveKeys;
-    for (final slot in slots) {
-      if (slot.leaving) continue;
+  void _syncEffects() {
+    for (final (index, key) in _liveKeys.indexed) {
       final target = switch (widget.labelBehavior) {
         NavigationDestinationLabelBehavior.alwaysShow => 1.0,
         NavigationDestinationLabelBehavior.alwaysHide => 0.0,
         NavigationDestinationLabelBehavior.onlyShowSelected =>
-          liveKeys.indexOf(slot.key) == _selectedIndex ? 1.0 : 0.0,
+          index == _selectedIndex ? 1.0 : 0.0,
       };
-      final reveal = _reveal[slot.key];
+      final reveal = _effects[key]?.reveal;
       if (reveal == null) {
-        _reveal[slot.key] = _Spring(this, target);
+        _effects[key] = (
+          parallax: _Spring(this, 0),
+          reveal: _Spring(this, target),
+        );
       } else if (reveal.target != target) {
         reveal.springTo(target, _revealSpring);
       }
@@ -1593,7 +1549,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   void _leanContent() {
     final hoverAt = _hoverAt.value;
-    for (final (index, parallax) in _parallax.indexed) {
+    for (final (index, key) in _liveKeys.indexed) {
+      final parallax = _effects[key]!.parallax;
       final offset = hoverAt == null ? 0.0 : hoverAt - index;
       final target = offset.abs() > 0.5
           ? 0.0
@@ -1609,6 +1566,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     if (lifted != _lifted) {
       setState(() => _lifted = lifted);
       if (!lifted) _syncPosition();
+      _holdGlass();
     }
   }
 
@@ -1629,37 +1587,18 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final dx = Directionality.of(context) == TextDirection.ltr
         ? localPosition.dx
         : width - localPosition.dx;
-    final centers = _liveCenters;
-    if (centers.isEmpty) {
-      return _selectedIndex.toDouble();
+    final position = _DockLayout.positionOf(dx - _barPadding, _liveCenters);
+    if (position < 0) {
+      return rubberBand(position, _overdrag);
     }
-    final x = dx - _barPadding;
-    if (x <= centers.first) {
-      final span = centers.length > 1 ? centers[1] - centers.first : 1.0;
-      return _rubberBand(
-        (x - centers.first) / (span > 0 ? span : 1),
-        _overdrag,
-      );
+    if (position > _lastIndex) {
+      return _lastIndex + rubberBand(position - _lastIndex, _overdrag);
     }
-    if (x >= centers.last) {
-      final span = centers.length > 1
-          ? centers.last - centers[centers.length - 2]
-          : 1.0;
-      return _lastIndex +
-          _rubberBand((x - centers.last) / (span > 0 ? span : 1), _overdrag);
-    }
-    for (var index = 0; index < centers.length - 1; index++) {
-      if (x <= centers[index + 1]) {
-        final span = centers[index + 1] - centers[index];
-        return span <= 0
-            ? index.toDouble()
-            : index + (x - centers[index]) / span;
-      }
-    }
-    return _lastIndex.toDouble();
+    return position;
   }
 
-  int _indexAt(double position) => position.round().clamp(0, _lastIndex);
+  int _indexAt(double position) =>
+      _layout.indexAt(_layout.centerAt(position)).clamp(0, _lastIndex);
 
   double _leanAt(double position) {
     final index = _indexAt(position);
@@ -1733,6 +1672,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       return;
     }
     _pointer = event.pointer;
+    _holdGlass();
     _tracker = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.localPosition);
     _hoverShow.springTo(0, _fadeSpring);
@@ -1762,6 +1702,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   void _endPress([PointerEvent? event]) {
     _pointer = null;
+    _holdGlass();
     final tracker = _tracker;
     _tracker = null;
     if (event is PointerUpEvent && tracker != null) {
@@ -1806,7 +1747,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final overshoot =
         localPosition.dx - localPosition.dx.clamp(0.0, size.width);
     _stretch.springTo(
-      _rubberBand(overshoot, size.shortestSide * _pullLimit),
+      rubberBand(overshoot, size.shortestSide * _pullLimit),
       _trackSpring,
     );
     final position = _positionAt(localPosition);
@@ -1826,16 +1767,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     if (!_dragging || pressed == null || widget.destinations.isEmpty) {
       return;
     }
-    final extent = _layout.pitchAt(_lens.target);
     final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
     final lead =
-        velocityX /
-        extent *
+        velocityX *
         direction *
         _flingProjection.inMicroseconds /
         Duration.microsecondsPerSecond;
-    final index = (_lens.target + lead)
-        .round()
+    final index = _layout
+        .indexAt(_layout.centerAt(_lens.target) + lead)
         .clamp(pressed - 1, pressed + 1)
         .clamp(0, _lastIndex);
     if (index != pressed) {
@@ -1878,10 +1817,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     );
     final base = _measureLabels(labelStyle);
     final slots = _slots.slots;
-    final destinations = [
-      for (final slot in slots)
-        _destinationById[slot.key] ?? _snapshots[slot.key]!,
-    ];
+    final destinations = [for (final slot in slots) _snapshots[slot.key]!];
     final labels = [
       for (final (index, slot) in slots.indexed)
         switch (_activeIndexFor(slot.key)) {
@@ -1966,58 +1902,39 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                             SizedBox(
                               key: ValueKey(slot.key),
                               width: slotsLayout.cells[index],
-                              child: Opacity(
-                                opacity: slot.weight.value.clamp(0.0, 1.0),
-                                child: IgnorePointer(
-                                  ignoring: slot.leaving,
-                                  child: ExcludeSemantics(
-                                    excluding: slot.leaving,
-                                    child: _FloatingBarItem(
-                                      destination: destinations[index],
-                                      compact: widget.compact,
-                                      selected:
-                                          !slot.leaving &&
-                                          _activeIndexFor(slot.key) ==
-                                              _selectedIndex,
-                                      index: slot.leaving
-                                          ? -1000
-                                          : _activeIndexFor(slot.key),
-                                      part: part,
-                                      lens: _lens,
-                                      slots: layout,
-                                      jelly: _jelly,
-                                      parallax: slot.leaving
-                                          ? _stillParallax
-                                          : _parallax[_activeIndexFor(
-                                              slot.key,
-                                            )],
-                                      lift: _lift,
-                                      labelStyle: labelStyle.copyWith(
-                                        fontSize: _labelSize * labelScale,
-                                      ),
-                                      labelHeight: lineHeight,
-                                      reveal:
-                                          _reveal[slot.key] ??
-                                          kAlwaysCompleteAnimation,
-                                      tooltip:
-                                          widget.labelBehavior !=
-                                              NavigationDestinationLabelBehavior
-                                                  .alwaysShow ||
-                                          overflows(
-                                            _activeIndexFor(slot.key),
-                                            labelScale,
-                                          ),
-                                      onActivate: () {
-                                        final liveIndex = _activeIndexFor(
-                                          slot.key,
-                                        );
-                                        if (liveIndex >= 0) {
-                                          widget.onSelected(liveIndex);
-                                        }
-                                      },
-                                    ),
-                                  ),
+                              child: _FloatingBarItem(
+                                presence: slot.weight.value.clamp(0.0, 1.0),
+                                destination: destinations[index],
+                                compact: widget.compact,
+                                selected:
+                                    !slot.leaving &&
+                                    _activeIndexFor(slot.key) == _selectedIndex,
+                                index: _activeIndexFor(slot.key),
+                                part: part,
+                                lens: _lens,
+                                slots: layout,
+                                jelly: _jelly,
+                                parallax: _effects[slot.key]!.parallax,
+                                lift: _lift,
+                                labelStyle: labelStyle.copyWith(
+                                  fontSize: _labelSize * labelScale,
                                 ),
+                                labelHeight: lineHeight,
+                                reveal: _effects[slot.key]!.reveal,
+                                tooltip:
+                                    widget.labelBehavior !=
+                                        NavigationDestinationLabelBehavior
+                                            .alwaysShow ||
+                                    overflows(
+                                      _activeIndexFor(slot.key),
+                                      labelScale,
+                                    ),
+                                onActivate: () {
+                                  final liveIndex = _activeIndexFor(slot.key);
+                                  if (liveIndex >= 0) {
+                                    widget.onSelected(liveIndex);
+                                  }
+                                },
                               ),
                             ),
                         ],
@@ -2057,43 +1974,49 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                             builder: (_, _) =>
                                 _GlassLens(rect: lensRect(), lift: _lift.value),
                           ),
-                        IgnorePointer(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: layout.inset,
-                            ),
-                            child: Row(
-                              children: [
-                                for (final (index, destination)
-                                    in destinations.indexed)
-                                  SizedBox(
-                                    width: slotsLayout.cells[index],
-                                    child: Align(
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      child:
-                                          index > 0 &&
-                                              destination.group !=
-                                                  destinations[index - 1].group
-                                          ? Opacity(
-                                              opacity: slots[index].weight.value
-                                                  .clamp(0.0, 1.0),
-                                              child: SizedBox(
-                                                width: 1,
-                                                height: _iconSize,
-                                                child: ColoredBox(
-                                                  color: colorScheme
-                                                      .outlineVariant,
+                        if (destinations.any(
+                          (item) => item.group != destinations.first.group,
+                        ))
+                          IgnorePointer(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: layout.inset,
+                              ),
+                              child: Row(
+                                children: [
+                                  for (final (index, destination)
+                                      in destinations.indexed)
+                                    SizedBox(
+                                      width: slotsLayout.cells[index],
+                                      child: Align(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child:
+                                            index > 0 &&
+                                                destination.group !=
+                                                    destinations[index - 1]
+                                                        .group
+                                            ? Opacity(
+                                                opacity: slots[index]
+                                                    .weight
+                                                    .value
+                                                    .clamp(0.0, 1.0),
+                                                child: SizedBox(
+                                                  width: 1,
+                                                  height: _iconSize,
+                                                  child: ColoredBox(
+                                                    color: colorScheme
+                                                        .outlineVariant,
+                                                  ),
                                                 ),
-                                              ),
-                                            )
-                                          : null,
+                                              )
+                                            : null,
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
                         items(lensed ? _LensPart.outside : _LensPart.both),
                         if (lensed)
                           Positioned.fill(
@@ -2237,7 +2160,7 @@ class _GlassLens extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+    final strength = shadowStrengthOf(colorScheme);
     return Positioned.directional(
       textDirection: Directionality.of(context),
       start: rect.left,
@@ -2264,6 +2187,7 @@ class _FloatingBarItem extends StatefulWidget {
   const _FloatingBarItem({
     required this.destination,
     required this.compact,
+    required this.presence,
     required this.selected,
     required this.index,
     required this.part,
@@ -2279,8 +2203,9 @@ class _FloatingBarItem extends StatefulWidget {
     required this.onActivate,
   });
 
-  final NavigationDockDestination destination;
+  final NavigationDestination destination;
   final bool compact;
+  final double presence;
   final bool selected;
   final int index;
 
@@ -2395,36 +2320,52 @@ class _FloatingBarItemState extends State<_FloatingBarItem> {
             ),
     );
     if (widget.part == _LensPart.inside) {
-      return content;
+      return Opacity(opacity: widget.presence, child: content);
     }
-    return FocusableActionDetector(
-      actions: _actions,
-      mouseCursor: SystemMouseCursors.click,
-      onShowFocusHighlight: (value) => setState(() => _focused = value),
-      child: Semantics(
-        container: true,
-        button: true,
-        selected: widget.selected,
-        label: widget.destination.label,
-        excludeSemantics: true,
-        onTap: widget.onActivate,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: _focused
-                ? colorScheme.onSurface.withValues(alpha: 0.1)
-                : Colors.transparent,
-            shape: AppShape.full.copyWith(
-              side: _focused ? focusRingSide(colorScheme) : BorderSide.none,
+    final leaving = widget.index < 0;
+    return Opacity(
+      opacity: widget.presence,
+      child: IgnorePointer(
+        ignoring: leaving,
+        child: ExcludeSemantics(
+          excluding: leaving,
+          child: FocusableActionDetector(
+            enabled: !leaving,
+            actions: _actions,
+            mouseCursor: SystemMouseCursors.click,
+            onShowFocusHighlight: (value) => setState(() => _focused = value),
+            child: Semantics(
+              container: true,
+              button: true,
+              selected: widget.selected,
+              label: widget.destination.label,
+              excludeSemantics: true,
+              onTap: widget.onActivate,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: _focused
+                      ? colorScheme.onSurface.withValues(alpha: 0.1)
+                      : Colors.transparent,
+                  shape: AppShape.full.copyWith(
+                    side: _focused
+                        ? focusRingSide(colorScheme)
+                        : BorderSide.none,
+                  ),
+                ),
+                child: widget.tooltip
+                    ? widget.compact
+                          ? AppTooltip(
+                              message: widget.destination.label,
+                              child: content,
+                            )
+                          : Tooltip(
+                              message: widget.destination.label,
+                              child: content,
+                            )
+                    : content,
+              ),
             ),
           ),
-          child: widget.tooltip
-              ? widget.compact
-                    ? AppTooltip(
-                        message: widget.destination.label,
-                        child: content,
-                      )
-                    : Tooltip(message: widget.destination.label, child: content)
-              : content,
         ),
       ),
     );

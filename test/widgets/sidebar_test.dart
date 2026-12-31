@@ -13,9 +13,9 @@ final _paneFinder = find
     .first;
 
 const _destinations = [
-  SidebarDestination(glyph: Glyphs.pin, label: 'Dashboard'),
-  SidebarDestination(glyph: Glyphs.search, label: 'Proxies'),
-  SidebarDestination(glyph: Glyphs.sort, label: 'Profiles'),
+  NavigationDestination(glyph: Glyphs.pin, label: 'Dashboard'),
+  NavigationDestination(glyph: Glyphs.search, label: 'Proxies'),
+  NavigationDestination(glyph: Glyphs.sort, label: 'Profiles'),
 ];
 
 Finder _glyph(Glyph glyph) => find.byWidgetPredicate(
@@ -30,7 +30,7 @@ double _fillOf(WidgetTester tester, Glyph glyph) =>
     tester.widget<GlyphIcon>(_glyph(glyph)).fill!;
 
 Widget _sidebar({
-  List<SidebarDestination> destinations = _destinations,
+  List<NavigationDestination> destinations = _destinations,
   int selectedIndex = 0,
   bool expanded = true,
   ValueChanged<int>? onSelected,
@@ -199,7 +199,7 @@ void main() {
       _sidebar(
         destinations: const [
           ..._destinations,
-          SidebarDestination(glyph: Glyphs.copy, label: long),
+          NavigationDestination(glyph: Glyphs.copy, label: long),
         ],
         onToggle: () {},
       ),
@@ -297,9 +297,13 @@ void main() {
     await tester.pumpWidget(
       _sidebar(
         destinations: const [
-          SidebarDestination(glyph: Glyphs.pin, label: 'Dashboard'),
-          SidebarDestination(glyph: Glyphs.search, label: 'Proxies'),
-          SidebarDestination(glyph: Glyphs.sort, label: 'Profiles', group: 1),
+          NavigationDestination(glyph: Glyphs.pin, label: 'Dashboard'),
+          NavigationDestination(glyph: Glyphs.search, label: 'Proxies'),
+          NavigationDestination(
+            glyph: Glyphs.sort,
+            label: 'Profiles',
+            group: 1,
+          ),
         ],
         onToggle: () {},
       ),

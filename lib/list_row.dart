@@ -2,11 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/card.dart';
 import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/list_leading_space.dart';
 import 'package:prism_ui/list_leading_style.dart';
-import 'package:prism_ui/measure.dart';
 import 'package:prism_ui/metrics.dart';
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
@@ -26,7 +26,6 @@ class ListRow extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 16),
     this.horizontalTitleGap,
     this.minVerticalPadding,
-    this.minHeight,
     this.alignment = ListRowAlignment.center,
     this.leadingIgnoresPointer = false,
   });
@@ -47,8 +46,10 @@ class ListRow extends StatelessWidget {
   /// Between the title and the trailing; the leading declares its own gap to
   /// the title through [ListLeadingSpace].
   final double? horizontalTitleGap;
+
+  /// Set, it is kept around what the leading draws too, which otherwise reaches
+  /// into the padding of the text.
   final double? minVerticalPadding;
-  final double? minHeight;
   final ListRowAlignment alignment;
 
   static const _defaultTitleGap = 16.0;
@@ -88,16 +89,19 @@ class ListRow extends StatelessWidget {
     final sideStyle = AppTextStyle.caption2
         .of(context, emphasized: true)
         .copyWith(color: colorScheme.onSurfaceVariant);
-    final style =
-        ListLeadingStyle.maybeOf(context) ??
-        const ListLeadingStyle(child: SizedBox.shrink());
-    final leading = style.apply(
+    final leading = ListLeadingStyle.apply(
+      context,
       this.leading,
-      itemContext: useItemIcon ? context : null,
+      useItemIcon: useItemIcon,
     );
     final leadingFit = listLeadingFitOf(leading, context);
     final subtitle = this.subtitle;
     final trailing = this.trailing;
+    final verticalPadding =
+        minVerticalPadding ??
+        (subtitle == null
+            ? listRowVerticalPadding
+            : listTwoLineRowVerticalPadding);
     return _ListRowLayout(
       padding: EdgeInsets.fromLTRB(
         math.max(safe.left, inset.left),
@@ -107,12 +111,11 @@ class ListRow extends StatelessWidget {
       ),
       textDirection: textDirection,
       horizontalTitleGap: horizontalTitleGap ?? _defaultTitleGap,
-      minVerticalPadding:
-          minVerticalPadding ??
-          (subtitle == null
-              ? listRowVerticalPadding
-              : listTwoLineRowVerticalPadding),
-      minHeight: minHeight ?? context.listRowHeight,
+      minVerticalPadding: verticalPadding,
+      leadingVerticalPadding: alignment == ListRowAlignment.top
+          ? verticalPadding
+          : math.max(0, (minVerticalPadding ?? 0) - leadingFit.ink),
+      minHeight: math.max(listRowMinHeight, Card.tapTargetOf(context).height),
       alignment: alignment,
       leadingInk: leadingFit.ink,
       leadingTitleGap: leadingFit.titleGap,
@@ -150,6 +153,7 @@ class _ListRowLayout
     required this.textDirection,
     required this.horizontalTitleGap,
     required this.minVerticalPadding,
+    required this.leadingVerticalPadding,
     required this.minHeight,
     required this.alignment,
     required this.leadingInk,
@@ -164,6 +168,7 @@ class _ListRowLayout
   final TextDirection textDirection;
   final double horizontalTitleGap;
   final double minVerticalPadding;
+  final double leadingVerticalPadding;
   final double minHeight;
   final ListRowAlignment alignment;
   final double leadingInk;
@@ -190,6 +195,7 @@ class _ListRowLayout
     textDirection: textDirection,
     horizontalTitleGap: horizontalTitleGap,
     minVerticalPadding: minVerticalPadding,
+    leadingVerticalPadding: leadingVerticalPadding,
     minHeight: minHeight,
     alignment: alignment,
     leadingInk: leadingInk,
@@ -203,6 +209,7 @@ class _ListRowLayout
       ..textDirection = textDirection
       ..horizontalTitleGap = horizontalTitleGap
       ..minVerticalPadding = minVerticalPadding
+      ..leadingVerticalPadding = leadingVerticalPadding
       ..minHeight = minHeight
       ..alignment = alignment
       ..leadingInk = leadingInk
@@ -219,6 +226,7 @@ class _RenderListRow extends RenderBox
     required TextDirection textDirection,
     required double horizontalTitleGap,
     required double minVerticalPadding,
+    required double leadingVerticalPadding,
     required double minHeight,
     required ListRowAlignment alignment,
     required double leadingInk,
@@ -227,6 +235,7 @@ class _RenderListRow extends RenderBox
        _textDirection = textDirection,
        _horizontalTitleGap = horizontalTitleGap,
        _minVerticalPadding = minVerticalPadding,
+       _leadingVerticalPadding = leadingVerticalPadding,
        _minHeight = minHeight,
        _alignment = alignment,
        _leadingInk = leadingInk,
@@ -289,6 +298,16 @@ class _RenderListRow extends RenderBox
     markNeedsLayout();
   }
 
+  double _leadingVerticalPadding;
+
+  set leadingVerticalPadding(double value) {
+    if (_leadingVerticalPadding == value) {
+      return;
+    }
+    _leadingVerticalPadding = value;
+    markNeedsLayout();
+  }
+
   double _minHeight;
 
   set minHeight(double value) {
@@ -341,11 +360,8 @@ class _RenderListRow extends RenderBox
   double _titleStartFor(double leadingWidth) =>
       leadingWidth - 2 * _leadingInk + _leadingTitleGap;
 
-  double _sideExtent(double? height) => switch ((height, _alignment)) {
-    (null, _) => 0,
-    (final height?, ListRowAlignment.center) => height,
-    (final height?, ListRowAlignment.top) => height + 2 * _minVerticalPadding,
-  };
+  double _sideExtent(double? height, double verticalPadding) =>
+      height == null ? 0 : height + 2 * verticalPadding;
 
   double _rowHeight(
     double titleHeight,
@@ -354,7 +370,13 @@ class _RenderListRow extends RenderBox
     double? trailingHeight,
   ) => math.max(
     _height(titleHeight, subtitleHeight),
-    math.max(_sideExtent(leadingHeight), _sideExtent(trailingHeight)),
+    math.max(
+      _sideExtent(leadingHeight, _leadingVerticalPadding),
+      _sideExtent(trailingHeight, switch (_alignment) {
+        ListRowAlignment.center => 0,
+        ListRowAlignment.top => _minVerticalPadding,
+      }),
+    ),
   );
 
   double _sideY(double height, double rowHeight) => switch (_alignment) {

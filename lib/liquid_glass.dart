@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
+import 'package:prism_ui/outer_shadows.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/theme_data.dart';
 
@@ -505,6 +506,20 @@ class LiquidGlassStyle {
       hazeBlur: 0,
       dispersion: 0,
       contrast: 0,
+    );
+  }
+
+  /// From the standard tier's at 0 to all of it at 1, without a step.
+  LiquidGlassStyle _detailed(double detail) {
+    if (detail == 1) {
+      return this;
+    }
+    if (detail == 0) {
+      return _standard;
+    }
+    return copyWith(
+      haze: haze > 0 ? ui.lerpDouble(1, haze, detail) : 0,
+      dispersion: dispersion * detail,
     );
   }
 }
@@ -1312,33 +1327,18 @@ class LiquidGlassPane {
     Rect rect,
     BorderRadius corners,
     List<BoxShadow> shadows,
-  ) {
-    final shape = AppShape.of(corners);
-    final reach = shadows.fold(
-      0.0,
-      (reach, shadow) => math.max(
-        reach,
-        shadow.offset.distance + shadow.spreadRadius + shadow.blurRadius * 2,
+  ) => paintOuterShadows(
+    canvas,
+    AppShape.of(corners).getOuterPath(rect),
+    rect,
+    shadows,
+    (shadow) => canvas.drawRSuperellipse(
+      corners.toRSuperellipse(
+        rect.shift(shadow.offset).inflate(shadow.spreadRadius),
       ),
-    );
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(reach))
-          ..addPath(shape.getOuterPath(rect), Offset.zero),
-      );
-    for (final shadow in shadows) {
-      canvas.drawRSuperellipse(
-        corners.toRSuperellipse(
-          rect.shift(shadow.offset).inflate(shadow.spreadRadius),
-        ),
-        shadow.toPaint(),
-      );
-    }
-    canvas.restore();
-  }
+      shadow.toPaint(),
+    ),
+  );
 }
 
 abstract final class _GlassProgram {
@@ -1400,6 +1400,9 @@ class _LiquidGlassLayer extends Layer {
   bool steadyFrost = false;
   Object? group;
   double fade = 1;
+
+  /// The share of the pane drawn as a bare tint, set by the host.
+  double plain = 0;
   _Placement? _held;
   _Placement? _heldHaze;
 
@@ -1423,13 +1426,25 @@ class _LiquidGlassLayer extends Layer {
     super.dispose();
   }
 
+  /// Glass that only frosts lightly, as a bar's buttons do. A haze shows bare
+  /// text through a tint, and a pane with a hold is captured once anyway.
+  bool get _goesPlain => hold == null && style.haze == 0 && style.blur > 0;
+
   @override
   void addToScene(ui.SceneBuilder builder) {
     if (_skipped > 0) {
       return;
     }
+    if (plain == 1) {
+      _dropCaptured();
+      _addFrost(builder);
+      return;
+    }
     if (_capturedPass == _LiquidGlassHostLayer._pass) {
       if (_captured case final picture?) {
+        if (plain > 0) {
+          _addFrost(builder);
+        }
         builder.addPicture(Offset.zero, picture);
       }
       return;
@@ -1483,6 +1498,7 @@ class _LiquidGlassLayer extends Layer {
   }) {
     _capturedPass = pass;
     final program = this.program;
+    final fade = this.fade * (1 - plain);
     final look = _lookInput(style);
     final inputKey = (
       atlas,
@@ -1504,7 +1520,7 @@ class _LiquidGlassLayer extends Layer {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     if (program == null) {
-      _frostFrom(canvas, atlas, mapping, blend, style);
+      _frostFrom(canvas, atlas, mapping, blend, style, fade);
     } else {
       final uniforms = <double>[
         ..._uniformsToShape(atlas, -rect.topLeft, mapping, rect.size, style),
@@ -1541,6 +1557,7 @@ class _LiquidGlassLayer extends Layer {
     _Mapping mapping,
     BlendMode blendMode,
     LiquidGlassStyle style,
+    double fade,
   ) {
     canvas.save();
     shape.clip(canvas);
@@ -1573,7 +1590,7 @@ class _LiquidGlassLayer extends Layer {
     if (veil.a > 0) {
       canvas.drawPaint(Paint()..color = veil.withValues(alpha: veil.a * fade));
     }
-    _drawFrost(canvas, overCapture: true);
+    _drawFrost(canvas, overCapture: true, fade: fade);
     canvas.restore();
   }
 
@@ -1605,13 +1622,17 @@ class _LiquidGlassLayer extends Layer {
 
   ui.Picture _paintFrost() {
     final recorder = ui.PictureRecorder();
-    _drawFrost(Canvas(recorder));
+    _drawFrost(Canvas(recorder), fade: fade);
     return recorder.endRecording();
   }
 
   /// Thickens the tint to stand in for the frost, unless the pane lies
   /// [overCapture], which holds the blur.
-  void _drawFrost(Canvas canvas, {bool overCapture = false}) {
+  void _drawFrost(
+    Canvas canvas, {
+    required double fade,
+    bool overCapture = false,
+  }) {
     final tint = style.tint;
     final fill = Paint()
       ..color = tint.withValues(

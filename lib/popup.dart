@@ -29,6 +29,7 @@ import 'package:prism_ui/typography.dart';
 import 'goo.dart';
 import 'liquid_glass.dart';
 import 'navigation_dock.dart' show ElasticPress, ElasticPressHandle;
+import 'outer_shadows.dart';
 import 'text.dart';
 
 typedef PopupAnchorResolver = Rect? Function();
@@ -101,12 +102,7 @@ const _dropletAbsorbed = Interval(0.6, 0.9, curve: Curves.easeInOut);
 
 // As measured on iOS 27 (.agents/architecture.md, Popup Motion): one spring
 // opens the menu, a later one squares off its capsule corners.
-final _open = SpringSimulation(
-  SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 0.754),
-  0,
-  1,
-  0,
-);
+final _open = SpringSimulation(popupOpenSpring, 0, 1, 0);
 final _corners = SpringSimulation(
   SpringDescription.withDampingRatio(mass: 1, stiffness: 324, ratio: 0.75),
   1,
@@ -159,6 +155,7 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
     this.elevated = false,
     this.sourceColor = Colors.transparent,
     this.sourceImage,
+    this.sourceButton,
     this.bareSource = false,
     this.modal = true,
     this.avoid,
@@ -180,6 +177,10 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
   /// A snapshot of the source control, drawn inside the platter while the
   /// control itself is hidden; null while it is still being taken.
   final ValueListenable<ui.Image?>? sourceImage;
+
+  /// Where in the source control the pressed button stands, when the control
+  /// is a group of them; [sourceImage] then holds the glyphs alone.
+  final Rect? sourceButton;
 
   /// Whether the source control shows no surface of its own at rest.
   final bool bareSource;
@@ -204,12 +205,16 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
 
   @override
   Duration get reverseTransitionDuration =>
-      sourceImage == null ? _shrinkDuration : _dismissDuration;
+      _returnTo == null ? _shrinkDuration : _dismissDuration;
+
+  /// Where the control stood as the popup began to close; null once it is gone.
+  Rect? _returnTo;
 
   // A controller reverses over the share of its duration it had run, so a
   // popup closed while opening would rush the return its morph times in full.
   @override
   bool didPop(T? result) {
+    _returnTo = sourceImage == null ? null : anchorOf();
     final controller = this.controller!;
     controller.reverseDuration =
         reverseTransitionDuration * (1 / math.max(controller.value, 1e-3));
@@ -244,7 +249,7 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
     // A popup with a control to return into does so on the platter; one
     // without dissolves as it stood when it began to close.
     if (animation.status == AnimationStatus.reverse) {
-      if (sourceImage != null) {
+      if (_returnTo != null) {
         _platter.value = true;
       }
       return;
@@ -356,11 +361,13 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
             ),
             child: _PopupMorph(
               anchor: anchor,
+              returnTo: () => _returnTo,
               animation: animation,
               platter: _platter,
               surface: _surface,
               sourceColor: sourceColor,
               sourceImage: sourceImage,
+              sourceButton: sourceButton,
               bareSource: bareSource,
               surfaceColor: SurfaceLevel.floatingOf(
                 colorScheme,
@@ -445,11 +452,13 @@ class _PopupScope extends InheritedWidget {
 class _PopupMorph extends SingleChildRenderObjectWidget {
   const _PopupMorph({
     required this.anchor,
+    required this.returnTo,
     required this.animation,
     required this.platter,
     required this.surface,
     required this.sourceColor,
     required this.sourceImage,
+    required this.sourceButton,
     required this.bareSource,
     required this.surfaceColor,
     required this.shadows,
@@ -458,11 +467,13 @@ class _PopupMorph extends SingleChildRenderObjectWidget {
   });
 
   final Rect anchor;
+  final PopupAnchorResolver returnTo;
   final Animation<double> animation;
   final ValueListenable<bool> platter;
   final _PopupSurface surface;
   final Color sourceColor;
   final ValueListenable<ui.Image?>? sourceImage;
+  final Rect? sourceButton;
   final bool bareSource;
   final Color surfaceColor;
   final List<BoxShadow> shadows;
@@ -475,11 +486,13 @@ class _PopupMorph extends SingleChildRenderObjectWidget {
   _RenderPopupMorph createRenderObject(BuildContext context) {
     return _RenderPopupMorph(
       anchor: anchor,
+      returnTo: returnTo,
       animation: animation,
       platter: platter,
       surface: surface,
       sourceColor: sourceColor,
       sourceImage: sourceImage,
+      sourceButton: sourceButton,
       bareSource: bareSource,
       surfaceColor: surfaceColor,
       shadows: shadows,
@@ -494,11 +507,13 @@ class _PopupMorph extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..anchor = anchor
+      ..returnTo = returnTo
       ..animation = animation
       ..platter = platter
       ..surface = surface
       ..sourceColor = sourceColor
       ..sourceImage = sourceImage
+      ..sourceButton = sourceButton
       ..bareSource = bareSource
       ..surfaceColor = surfaceColor
       ..shadows = shadows
@@ -522,11 +537,13 @@ typedef _Opening = ({
 class _RenderPopupMorph extends RenderProxyBox {
   _RenderPopupMorph({
     required Rect anchor,
+    required this.returnTo,
     required Animation<double> animation,
     required ValueListenable<bool> platter,
     required this.surface,
     required Color sourceColor,
     required ValueListenable<ui.Image?>? sourceImage,
+    required this.sourceButton,
     required this.bareSource,
     required Color surfaceColor,
     required List<BoxShadow> shadows,
@@ -542,7 +559,11 @@ class _RenderPopupMorph extends RenderProxyBox {
 
   late final _pane = LiquidGlassPane(markNeedsPaint);
 
+  PopupAnchorResolver returnTo;
+
   _PopupSurface surface;
+
+  Rect? sourceButton;
 
   bool bareSource;
 
@@ -577,6 +598,7 @@ class _RenderPopupMorph extends RenderProxyBox {
   _MorphFrame? _closingFrame;
   double _closingFrom = 1;
   Rect? _closingSurface;
+  Rect? _closingAnchor;
 
   void _handleStatusChanged(AnimationStatus status) {
     if (status != AnimationStatus.reverse) {
@@ -585,6 +607,7 @@ class _RenderPopupMorph extends RenderProxyBox {
     _closingFrom = _animation.value;
     _closingFrame = _frame();
     _closingSurface = hasSize ? surface.rectIn?.call(this) : null;
+    _closingAnchor = returnTo();
   }
 
   /// Where the opening stands, or null once it has settled.
@@ -695,13 +718,22 @@ class _RenderPopupMorph extends RenderProxyBox {
   /// The anchor in this box's coordinates; it comes in those of the layout
   /// box that places this one.
   Rect get _localAnchor =>
-      _anchor.shift(-(parentData! as BoxParentData).offset);
+      (_closingAnchor ?? _anchor).shift(-(parentData! as BoxParentData).offset);
 
   Rect get _dropAnchor =>
       bareSource ? _bareControlMargin.inflateRect(_localAnchor) : _localAnchor;
 
+  Rect get _dropButton =>
+      sourceButton?.shift(_localAnchor.topLeft) ?? _dropAnchor;
+
+  // As on iOS 27, a group's glyphs keep their size: they stay in place as it
+  // opens and return from its left edge, cut off by the glass.
   Rect _glyphIn(Rect droplet) {
     final control = _localAnchor;
+    if (sourceButton != null) {
+      return Offset(droplet.left, droplet.center.dy - control.height / 2) &
+          control.size;
+    }
     final drop = _dropAnchor;
     return Rect.fromCenter(
       center: droplet.center,
@@ -727,7 +759,7 @@ class _RenderPopupMorph extends RenderProxyBox {
     final dismissal = from <= 0
         ? 1.0
         : (1 - _animation.value / from).clamp(0.0, 1.0);
-    if (_sourceImage != null) {
+    if (_closingAnchor != null) {
       _paintReturn(context, offset, frame, dismissal * _dismissSeconds);
       return;
     }
@@ -756,6 +788,7 @@ class _RenderPopupMorph extends RenderProxyBox {
 
   _Opening _openingOf(double time, Rect card) {
     final anchor = _dropAnchor;
+    final button = _dropButton;
     final progress = _open.x(time);
     final scale = lerpDouble(
       _platterInControl * anchor.shortestSide / card.width,
@@ -770,10 +803,10 @@ class _RenderPopupMorph extends RenderProxyBox {
         : toCard.sign *
               (math.min(1.0, distance / 30) * 23 + 0.124 * distance) *
               riseAndFall(time, 0.098, 3.3);
-    final beyond = _beyondRound(anchor) * (1 - progress).clamp(0.0, 1.0);
+    final beyond = _beyondRound(button) * (1 - progress).clamp(0.0, 1.0);
     final platter = Rect.fromCenter(
       center:
-          Offset.lerp(anchor.center, card.center, progress)! + Offset(0, dip),
+          Offset.lerp(button.center, card.center, progress)! + Offset(0, dip),
       width: math.max(0.0, card.width * scale + beyond.width),
       height: math.max(0.0, height * scale + beyond.height),
     );
@@ -788,7 +821,7 @@ class _RenderPopupMorph extends RenderProxyBox {
       final inner = card.deflate(
         anchor.longestSide * _dropletShare / 2 + _dropletBlend + _rimDepth,
       );
-      final sunk = Offset.lerp(anchor.center, card.center, _dropletShare)!;
+      final sunk = Offset.lerp(button.center, card.center, _dropletShare)!;
       final target = inner.isEmpty
           ? card.center
           : Offset(
@@ -807,6 +840,13 @@ class _RenderPopupMorph extends RenderProxyBox {
       droplet: droplet,
       progress: progress,
     );
+  }
+
+  Color _fillAt(double settled) {
+    final from = _sourceColor.a == 0
+        ? _surfaceColor.withValues(alpha: 0)
+        : _sourceColor;
+    return Color.lerp(from, _surfaceColor, settled)!;
   }
 
   void _paintFrame(PaintingContext context, Offset offset, _MorphFrame? frame) {
@@ -891,7 +931,7 @@ class _RenderPopupMorph extends RenderProxyBox {
     _paintShadows(context.canvas, path, platter.shift(offset), radius, settled);
     final Color fill;
     if (glass == null) {
-      fill = Color.lerp(_sourceColor, _surfaceColor, settled)!;
+      fill = _fillAt(settled);
     } else {
       fill = _sourceColor.withValues(alpha: _sourceColor.a * (1 - settled));
     }
@@ -902,9 +942,10 @@ class _RenderPopupMorph extends RenderProxyBox {
       _paintSource(
         context.canvas,
         image,
-        _glyphIn(droplet).shift(offset),
+        (sourceButton == null ? _glyphIn(droplet) : _localAnchor).shift(offset),
         1 - under,
         blur: _openContentBlur * under,
+        clip: path,
       );
     }
     if (settled > 0) {
@@ -942,6 +983,7 @@ class _RenderPopupMorph extends RenderProxyBox {
       return;
     }
     final anchor = _dropAnchor;
+    final button = _dropButton;
     final bounds = Offset.zero & size;
     final card = _closingSurface ?? bounds;
     if (card.isEmpty) {
@@ -954,7 +996,7 @@ class _RenderPopupMorph extends RenderProxyBox {
     final fromDroplet =
         opening?.droplet ??
         Rect.fromCenter(
-          center: Offset.lerp(anchor.center, from.center, _dropletShare)!,
+          center: Offset.lerp(button.center, from.center, _dropletShare)!,
           width: anchor.width * _dropletShare,
           height: anchor.height * _dropletShare,
         );
@@ -976,7 +1018,7 @@ class _RenderPopupMorph extends RenderProxyBox {
           math.max(from.width, from.height),
       progress,
     )!;
-    final beyond = _beyondRound(anchor) * progress.clamp(0.0, 1.0);
+    final beyond = _beyondRound(button) * progress.clamp(0.0, 1.0);
     final platter = Rect.fromCenter(
       center:
           Offset.lerp(from.center, anchor.center, progress)! +
@@ -1036,7 +1078,7 @@ class _RenderPopupMorph extends RenderProxyBox {
         ).copyWith(blur: lerpDouble(glass.to.blur, glass.from.blur, absorbed)),
         hold: bounds
             .expandToInclude(from)
-            .expandToInclude(anchor.inflate(anchor.longestSide))
+            .expandToInclude(anchor.inflate(button.longestSide))
             .inflate(size.longestSide * _overshootPerLongestSide)
             .shift(offset),
         holdFrost: absorbed > 0 ? glass.from.blur : null,
@@ -1060,7 +1102,7 @@ class _RenderPopupMorph extends RenderProxyBox {
     );
     final Color fill;
     if (glass == null) {
-      fill = Color.lerp(_surfaceColor, _sourceColor, progress)!;
+      fill = _fillAt(1 - progress);
     } else {
       fill = _sourceColor.withValues(alpha: _sourceColor.a * (1 - remaining));
     }
@@ -1070,10 +1112,11 @@ class _RenderPopupMorph extends RenderProxyBox {
       image,
       _glyphIn(droplet).shift(offset),
       lerpDouble(
-        0.2,
+        sourceButton == null ? 0.2 : 0,
         1,
         _dropletGlyphCurve.transform((time / _dropletGlyphIn).clamp(0.0, 1.0)),
       )!,
+      clip: path,
     );
     if (reveal > 0 && !size.isEmpty) {
       _paintContent(
@@ -1097,29 +1140,19 @@ class _RenderPopupMorph extends RenderProxyBox {
     double radius,
     double strength,
   ) {
-    final reach = _shadows.fold(
-      0.0,
-      (reach, shadow) =>
-          math.max(reach, shadow.blurSigma * 3 + shadow.offset.distance),
-    );
-    // The blur shades under the platter too; keep that out of fading content.
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(path.getBounds().inflate(reach))
-          ..addPath(path, Offset.zero),
-      );
     final corners = AppRadius.all(radius);
-    for (final shadow in _shadows) {
-      canvas.drawRSuperellipse(
+    // The blur shades under the platter too; keep that out of fading content.
+    paintOuterShadows(
+      canvas,
+      path,
+      path.getBounds(),
+      _shadows,
+      (shadow) => canvas.drawRSuperellipse(
         corners.toRSuperellipse(rect.shift(shadow.offset)),
         shadow.toPaint()
           ..color = shadow.color.withValues(alpha: shadow.color.a * strength),
-      );
-    }
-    canvas.restore();
+      ),
+    );
   }
 
   void _paintSource(
@@ -1128,9 +1161,16 @@ class _RenderPopupMorph extends RenderProxyBox {
     Rect rect,
     double opacity, {
     double blur = 0,
+    required Path clip,
   }) {
     if (Color.getAlphaFromOpacity(opacity) == 0) {
       return;
+    }
+    final clips = sourceButton != null;
+    if (clips) {
+      canvas
+        ..save()
+        ..clipPath(clip);
     }
     canvas.drawImageRect(
       image,
@@ -1143,6 +1183,9 @@ class _RenderPopupMorph extends RenderProxyBox {
             ? ImageFilter.blur(sigmaX: blur, sigmaY: blur)
             : null,
     );
+    if (clips) {
+      canvas.restore();
+    }
   }
 
   void _paintContent(
@@ -1368,6 +1411,99 @@ class _PopupPin {
   }
 }
 
+/// What a [PopupAnchor] below turns into its popup and hides meanwhile: a
+/// group of buttons on one surface, or the anchor's own button. Only [picture]
+/// is drawn in the platter; what [builder] puts under it, [fill] stands in for.
+class PopupSource extends StatefulWidget {
+  const PopupSource({
+    super.key,
+    this.fill,
+    required this.picture,
+    required this.builder,
+  });
+
+  final Color? fill;
+  final Widget picture;
+  final Widget Function(BuildContext context, Widget picture) builder;
+
+  @override
+  State<PopupSource> createState() => _PopupSourceState();
+}
+
+class _PopupSourceState extends State<PopupSource> {
+  final _pictureKey = GlobalKey();
+  final _hidden = ValueNotifier<bool>(false);
+  ValueNotifier<ui.Image?>? _snapshot;
+
+  @override
+  void dispose() {
+    _hidden.dispose();
+    super.dispose();
+  }
+
+  void _reveal() {
+    if (mounted) {
+      _hidden.value = false;
+    }
+  }
+
+  Rect? _rect() {
+    if (!mounted) {
+      return null;
+    }
+    final renderBox = context.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.attached || !renderBox.hasSize) {
+      return null;
+    }
+    final navigatorBox =
+        sheetNavigatorOf(context).context.findRenderObject() as RenderBox?;
+    final origin = renderBox.localToGlobal(Offset.zero, ancestor: navigatorBox);
+    return origin & renderBox.size;
+  }
+
+  void _capture(ValueNotifier<ui.Image?> snapshot) {
+    if (!mounted || !identical(snapshot, _snapshot)) {
+      return;
+    }
+    final boundary = _pictureKey.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
+      return;
+    }
+    if (_hidden.value) {
+      // Nothing paints it while it is hidden.
+      boundary.markNeedsPaint();
+      PaintingContext.repaintCompositedChild(
+        boundary,
+        debugAlsoPaintedParent: true,
+      );
+    }
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final previous = snapshot.value;
+    snapshot.value = LiquidGlass.withoutPanes(
+      () => boundary.toImageSync(pixelRatio: pixelRatio),
+    );
+    previous?.dispose();
+    _hidden.value = true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _hidden,
+      builder: (_, hidden, child) => GooPaneHider(
+        hidden: hidden,
+        child: Opacity(opacity: hidden ? 0 : 1, child: child),
+      ),
+      child: Builder(
+        builder: (context) => widget.builder(
+          context,
+          RepaintBoundary(key: _pictureKey, child: widget.picture),
+        ),
+      ),
+    );
+  }
+}
+
 /// Opens a popup out of the button [targetBuilder] builds. A press on the
 /// button opens it at once, as iOS menus do, so the finger can slide on into
 /// the menu and let go on an item.
@@ -1394,31 +1530,21 @@ class PopupAnchor extends StatefulWidget {
 }
 
 class _PopupAnchorState extends State<PopupAnchor> {
-  final _sourceKey = GlobalKey();
-  final _sourceHidden = ValueNotifier<bool>(false);
+  final _ownSource = GlobalKey<_PopupSourceState>();
   AnchoredPopupRoute<void>? _route;
   int? _pointer;
   Offset _pressOrigin = Offset.zero;
   bool _pressMoved = false;
 
-  @override
-  void dispose() {
-    _sourceHidden.dispose();
-    super.dispose();
-  }
+  _PopupSourceState? get _group =>
+      context.findAncestorStateOfType<_PopupSourceState>();
 
-  Rect? _sourceRect() {
-    if (!mounted) {
-      return null;
-    }
-    final renderBox = context.findRenderObject() as RenderBox?;
-    if (renderBox == null || !renderBox.attached || !renderBox.hasSize) {
-      return null;
-    }
-    final navigatorBox =
-        sheetNavigatorOf(context).context.findRenderObject() as RenderBox?;
-    final origin = renderBox.localToGlobal(Offset.zero, ancestor: navigatorBox);
-    return origin & renderBox.size;
+  Rect _buttonIn(_PopupSourceState group) {
+    final button = context.findRenderObject()! as RenderBox;
+    return MatrixUtils.transformRect(
+      button.getTransformTo(group.context.findRenderObject()),
+      Offset.zero & button.size,
+    );
   }
 
   Color _sourceColor() {
@@ -1443,29 +1569,15 @@ class _PopupAnchorState extends State<PopupAnchor> {
     if (resolved != null && resolved.a > 0) {
       return resolved;
     }
+    final goo = GooSurface.fillOf(context);
+    if (goo != null) {
+      return goo;
+    }
     if (LiquidGlassScope.of(context)) {
       return Colors.transparent;
     }
     final colorScheme = context.colorScheme;
     return SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme);
-  }
-
-  void _captureSource(
-    AnchoredPopupRoute<void> route,
-    ValueNotifier<ui.Image?> snapshot,
-  ) {
-    if (!mounted || !route.isActive) {
-      return;
-    }
-    final boundary = _sourceKey.currentContext?.findRenderObject();
-    if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
-      return;
-    }
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    snapshot.value = LiquidGlass.withoutPanes(
-      () => boundary.toImageSync(pixelRatio: pixelRatio),
-    );
-    _sourceHidden.value = true;
   }
 
   /// Whether the button takes taps, as the first pressable in it tells.
@@ -1490,7 +1602,11 @@ class _PopupAnchorState extends State<PopupAnchor> {
     return enabled ?? false;
   }
 
-  bool _canOpen() => _pointer == null && _route == null && _targetEnabled();
+  bool _canOpen() =>
+      _pointer == null &&
+      _route == null &&
+      _group?._snapshot == null &&
+      _targetEnabled();
 
   void _handlePress(PointerDownEvent event) {
     _pointer = event.pointer;
@@ -1550,45 +1666,52 @@ class _PopupAnchorState extends State<PopupAnchor> {
   }
 
   void _open() {
-    if (_route != null) {
+    final group = _group;
+    final source = group ?? _ownSource.currentState!;
+    if (_route != null || source._snapshot != null) {
       return;
     }
-    final snapshot = ValueNotifier<ui.Image?>(null);
+    final snapshot = source._snapshot = ValueNotifier<ui.Image?>(null);
     final route = _route = AnchoredPopupRoute<void>(
       barrierLabel: UiLocalizations.of(context).close,
       builder: (context) => widget.popupBuilder(context),
-      anchorOf: _sourceRect,
+      anchorOf: source._rect,
       placement: widget.placement,
       elevated: ElevatedSurfaceTheme.isIn(context),
-      sourceColor: widget.bare ? Colors.transparent : _sourceColor(),
+      sourceColor: widget.bare
+          ? Colors.transparent
+          : group?.widget.fill ?? _sourceColor(),
       sourceImage: snapshot,
+      sourceButton: group == null ? null : _buttonIn(group),
       bareSource: widget.bare,
     );
     sheetNavigatorOf(context).push(route);
-    void reveal() {
-      if (mounted) {
-        _sourceHidden.value = false;
-      }
-    }
-
     route.animation!.addStatusListener((status) {
       if (status.isDismissed) {
-        reveal();
+        source._reveal();
+      } else if (group != null && status == AnimationStatus.reverse) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => source._capture(snapshot),
+        );
       }
     });
     route.completed.whenComplete(() {
       if (identical(_route, route)) {
         _route = null;
       }
-      reveal();
+      source
+        .._snapshot = null
+        .._reveal();
       snapshot.value?.dispose();
       snapshot.dispose();
     });
     // The control repaints its ink as it is tapped, so it can only be
     // captured once that frame has been painted.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _captureSource(route, snapshot),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) {
+        source._capture(snapshot);
+      }
+    });
   }
 
   @override
@@ -1610,14 +1733,10 @@ class _PopupAnchorState extends State<PopupAnchor> {
                 ..onCancel = _handlePressCancel,
             ),
       },
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _sourceHidden,
-        builder: (_, hidden, child) =>
-            Opacity(opacity: hidden ? 0 : 1, child: child),
-        child: RepaintBoundary(
-          key: _sourceKey,
-          child: widget.targetBuilder(_open),
-        ),
+      child: PopupSource(
+        key: _ownSource,
+        picture: widget.targetBuilder(_open),
+        builder: (_, target) => target,
       ),
     );
   }
@@ -2408,9 +2527,7 @@ class _PopupMenuState extends State<PopupMenu>
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: pressed
-              ? (Theme.brightnessOf(context) == Brightness.dark
-                    ? const Color(0x40CCCCCC)
-                    : const Color(0x66BCBCBC))
+              ? PressRegion.pressedColorOf(Theme.brightnessOf(context))
               : null,
           shape: AppShape.all(_itemRadius),
         ),

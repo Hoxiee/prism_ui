@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/null_status.dart';
 
 /// Hands a switcher's transition to an [ActivityIndicator.page] inside it, so
@@ -57,7 +58,11 @@ class ActivityIndicator extends StatefulWidget {
 }
 
 class _ActivityIndicatorState extends State<ActivityIndicator>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, ProgressMixin {
+  // A pull's indicator turns only once let go, which its row knows.
+  @override
+  bool get turns => widget.refresh == null;
+
   // A screen of delay tests runs dozens of these, which only read as one
   // motion if each picks up the same moment instead of starting from zero.
   static final _clock = Stopwatch()..start();

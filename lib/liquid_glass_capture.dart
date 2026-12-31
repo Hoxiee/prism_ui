@@ -53,7 +53,7 @@ abstract final class LiquidGlassDebug {
 /// Draws the panes below from one capture of what lies behind them, taken as
 /// the frame is composited, in place of each pane reading the backdrop
 /// (.agents/architecture.md). Only one may enclose a pane.
-class LiquidGlassHost extends StatelessWidget {
+class LiquidGlassHost extends StatefulWidget {
   const LiquidGlassHost({
     super.key,
     required this.enabled,
@@ -63,15 +63,83 @@ class LiquidGlassHost extends StatelessWidget {
   final bool enabled;
   final Widget child;
 
+  /// The outermost host drawing glass over [context], or null for none.
+  static LiquidGlassMotion? motionOf(BuildContext context) {
+    final host = context.getInheritedWidgetOfExactType<_HostScope>()?.host;
+    return host != null && host.widget.enabled ? host : null;
+  }
+
+  @override
+  State<LiquidGlassHost> createState() => _LiquidGlassHostState();
+}
+
+/// Draws the host's glass plainly while whole pages move under it, and eases
+/// it back once they rest (.agents/liquid-glass.md).
+abstract interface class LiquidGlassMotion {
+  void start(Object mover);
+
+  /// Puts off easing the glass back until [stop], as a lens still landing does.
+  /// Glass drawn in full stays so.
+  void hold(Object holder);
+
+  void stop(Object mover);
+}
+
+class _LiquidGlassHostState extends State<LiquidGlassHost>
+    with SingleTickerProviderStateMixin
+    implements LiquidGlassMotion {
+  final _holders = <Object>{};
+  late final _detail = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    reverseDuration: const Duration(milliseconds: 80),
+    value: 1,
+  );
+
+  @override
+  void start(Object mover) {
+    _holders.add(mover);
+    _detail.reverse();
+  }
+
+  @override
+  void hold(Object holder) => _holders.add(holder);
+
+  @override
+  void stop(Object mover) {
+    _holders.remove(mover);
+    if (_holders.isEmpty && mounted) {
+      _detail.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detail.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final above = context.getInheritedWidgetOfExactType<_HostScope>()?.host;
+    final outer = above != null && above.widget.enabled ? above : null;
     return _LiquidGlassHostBox(
-      enabled: enabled,
+      enabled: widget.enabled,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       quality: LiquidGlassScope.qualityOf(context),
-      child: child,
+      detail: outer == null ? _detail : kAlwaysCompleteAnimation,
+      child: _HostScope(host: outer ?? this, child: widget.child),
     );
   }
+}
+
+class _HostScope extends InheritedWidget {
+  const _HostScope({required this.host, required super.child});
+
+  final _LiquidGlassHostState host;
+
+  @override
+  bool updateShouldNotify(_HostScope oldWidget) => false;
 }
 
 /// Fades [child] as [FadeTransition] does, but as Core Animation fades a layer:
@@ -275,12 +343,14 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
     required this.enabled,
     required this.devicePixelRatio,
     required this.quality,
+    required this.detail,
     super.child,
   });
 
   final bool enabled;
   final double devicePixelRatio;
   final LiquidGlassQuality quality;
+  final Animation<double> detail;
 
   @override
   _RenderLiquidGlassHost createRenderObject(BuildContext context) {
@@ -288,6 +358,7 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
       enabled: enabled,
       devicePixelRatio: devicePixelRatio,
       quality: quality,
+      detail: detail,
     );
   }
 
@@ -299,7 +370,8 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
     renderObject
       ..enabled = enabled
       ..devicePixelRatio = devicePixelRatio
-      ..quality = quality;
+      ..quality = quality
+      ..detail = detail;
   }
 }
 
@@ -308,9 +380,11 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
     required bool enabled,
     required double devicePixelRatio,
     required LiquidGlassQuality quality,
+    required Animation<double> detail,
   }) : _enabled = enabled,
        _devicePixelRatio = devicePixelRatio,
-       _quality = quality;
+       _quality = quality,
+       _detail = detail;
 
   final _layer = LayerHandle<_LiquidGlassHostLayer>();
 
@@ -342,6 +416,17 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  // The layer reads it as each frame is composited, so its ticks repaint
+  // nothing.
+  Animation<double> _detail;
+  set detail(Animation<double> value) {
+    if (value == _detail) {
+      return;
+    }
+    _detail = value;
+    markNeedsPaint();
+  }
+
   @override
   bool get alwaysNeedsCompositing => _enabled;
 
@@ -356,6 +441,7 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
     layer
       ..devicePixelRatio = _devicePixelRatio
       ..quality = _quality
+      ..detail = _detail
       ..bounds = offset & size;
     context.pushLayer(layer, super.paint, offset);
   }
@@ -380,6 +466,7 @@ class _LiquidGlassHostLayer extends ContainerLayer {
 
   double devicePixelRatio = 1;
   LiquidGlassQuality quality = LiquidGlassQuality.ultra;
+  Animation<double> detail = kAlwaysCompleteAnimation;
   Rect bounds = Rect.zero;
 
   final _atlases = <({ui.Image image, List<_Band> bands})>[];
@@ -428,6 +515,7 @@ class _LiquidGlassHostLayer extends ContainerLayer {
   /// as glass.
   void _capture() {
     _pass++;
+    final detail = this.detail.value;
     final found = <_Behind>[];
     _gather(this, Matrix4.identity(), this, Matrix4.identity(), [], found);
     final panes = {for (final entry in found) entry.pane};
@@ -435,6 +523,10 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       pane._dropCaptured();
     }
     _panes = panes;
+    for (final pane in panes) {
+      pane.plain = pane._goesPlain ? 1 - detail : 0;
+    }
+    found.removeWhere((entry) => entry.pane.plain == 1);
     final placed = <_Behind>[];
     for (final entry in found) {
       if (_place(entry)) {
@@ -536,7 +628,7 @@ class _LiquidGlassHostLayer extends ContainerLayer {
         case final _LiquidGlassLayer pane:
           final style = switch (quality) {
             LiquidGlassQuality.standard => pane.style._standard,
-            LiquidGlassQuality.ultra => pane.style,
+            LiquidGlassQuality.ultra => pane.style._detailed(detail.value),
           };
           final storage = toHost.storage;
           final stretch = math.max(storage[0].abs(), storage[5].abs());

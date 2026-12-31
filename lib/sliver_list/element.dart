@@ -48,18 +48,8 @@ class SuperSliverMultiBoxAdaptorElement extends SliverMultiBoxAdaptorElement
   }
 
   @override
-  double getOffsetToReveal(
-    int index,
-    double alignment, {
-    required bool estimationOnly,
-    Rect? rect,
-  }) {
-    return renderObject.getOffsetToReveal(
-      index,
-      alignment,
-      estimationOnly: estimationOnly,
-      rect: rect,
-    );
+  double getOffsetToReveal(int index, double alignment) {
+    return renderObject.getOffsetToReveal(index, alignment);
   }
 
   ListController? _currentController;

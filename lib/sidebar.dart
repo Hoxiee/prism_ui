@@ -9,6 +9,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/l10n.dart';
 import 'package:prism_ui/nav_slots.dart';
+import 'package:prism_ui/navigation_destination.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/scroll_behavior.dart';
 import 'package:prism_ui/shape.dart';
@@ -73,24 +74,6 @@ class _DestinationKey {
   int get hashCode => Object.hash(identity, occurrence);
 }
 
-class SidebarDestination {
-  const SidebarDestination({
-    required this.glyph,
-    required this.label,
-    this.group = 0,
-    this.id,
-  });
-
-  final Glyph glyph;
-  final String label;
-
-  /// Group separators draw between different groups, never inside one.
-  final int group;
-  final Object? id;
-
-  Object get identity => id ?? glyph;
-}
-
 class SidebarAction {
   const SidebarAction({
     required this.glyph,
@@ -130,7 +113,7 @@ class NavigationSidebar extends StatefulWidget {
   @visibleForTesting
   static const Key footSeparatorKey = Key('sidebar-foot-separator');
 
-  final List<SidebarDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final bool expanded;
   final bool narrow;
@@ -381,7 +364,7 @@ class _SidebarPane extends StatefulWidget {
   final bool narrow;
   final Size windowControls;
   final bool expanded;
-  final List<SidebarDestination> destinations;
+  final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final List<SidebarAction> actions;
@@ -402,7 +385,7 @@ class _SidebarPaneState extends State<_SidebarPane>
     vsync: this,
     spring: _slotSpring,
   );
-  final Map<_DestinationKey, SidebarDestination> _destinationsById = {};
+  final Map<_DestinationKey, NavigationDestination> _destinationsById = {};
   final Map<_DestinationKey, NavSpring> _groupSprings = {};
   final Map<_DestinationKey, bool> _groupTargets = {};
   final Map<_DestinationKey, int> _boundaryGroups = {};
@@ -465,7 +448,7 @@ class _SidebarPaneState extends State<_SidebarPane>
   }
 
   List<_DestinationKey> _destinationKeys(
-    List<SidebarDestination> destinations,
+    List<NavigationDestination> destinations,
   ) {
     final occurrences = <Object, int>{};
     return [
@@ -986,7 +969,7 @@ class _SidebarSlotLayout {
   });
 
   final NavSlot<_DestinationKey> slot;
-  final SidebarDestination destination;
+  final NavigationDestination destination;
   final double reveal;
   final double dividerBefore;
   final int liveIndex;
@@ -1346,7 +1329,10 @@ bool _fitsOneLine(
   double width,
 ) {
   final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
+    text: TextSpan(
+      text: text,
+      style: drawnTextStyle(style, boldText: MediaQuery.boldTextOf(context)),
+    ),
     maxLines: 1,
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
@@ -1371,7 +1357,7 @@ class _DestinationRow extends StatelessWidget {
     required this.labelOpacity,
   });
 
-  final SidebarDestination destination;
+  final NavigationDestination destination;
   final bool narrow;
   final Color color;
   final double fill;

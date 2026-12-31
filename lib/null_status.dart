@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/shapes/shapes.dart' as shapes;
 import 'package:prism_ui/context.dart';
@@ -19,8 +18,7 @@ import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
 
-/// What an [EmptyIllustration] draws, on a shape and among accent marks it picks
-/// at random.
+/// A glyph and its color role, independent of the host's page model.
 abstract interface class Illustration {
   static const Illustration search = _SearchIllustration();
   static const Illustration history = _HistoryIllustration();
@@ -30,6 +28,10 @@ abstract interface class Illustration {
 
   /// Whether it is drawn in the error colors.
   bool get isError;
+}
+
+abstract interface class ShapedIllustration implements Illustration {
+  shapes.RoundedPolygon get shape;
 }
 
 class _SearchIllustration implements Illustration {
@@ -80,11 +82,104 @@ class _ErrorIllustration implements Illustration {
   bool get isError => true;
 }
 
-/// How long a shown loading state stays, so a quick load never flashes it.
-const minimumLoadingDuration = Duration(milliseconds: 400);
+enum FirstLoadPhase { waiting, loading, loaded }
 
-/// Shows a first load at once; on a pushed page the content follows once the
-/// load has shown for [minimumLoadingDuration] and the route has settled.
+/// Follows a first load. A pushed page holds its push for it ([ArrivalHold])
+/// and moves in with what is loaded within [arrivalHoldLimit]. Past that it
+/// shows the loading state, and the content only once the route has settled.
+class FirstLoadBuilder extends StatefulWidget {
+  final bool isLoading;
+  final Widget Function(BuildContext context, FirstLoadPhase phase) builder;
+
+  const FirstLoadBuilder({
+    super.key,
+    required this.isLoading,
+    required this.builder,
+  });
+
+  @override
+  State<FirstLoadBuilder> createState() => _FirstLoadBuilderState();
+}
+
+class _FirstLoadBuilderState extends State<FirstLoadBuilder> {
+  late var _phase = widget.isLoading
+      ? FirstLoadPhase.waiting
+      : FirstLoadPhase.loaded;
+  var _started = false;
+  Timer? _limit;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) {
+      return;
+    }
+    _started = true;
+    if (_phase == FirstLoadPhase.loaded) {
+      return;
+    }
+    if (!isRouteArriving(context) &&
+        routesCarrying(context).every((route) => route.isFirst)) {
+      _phase = FirstLoadPhase.loading;
+      return;
+    }
+    // The push counts its hold from the end of this frame too.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _phase == FirstLoadPhase.waiting) {
+        _limit = Timer(
+          arrivalHoldLimit,
+          () => setState(() => _phase = FirstLoadPhase.loading),
+        );
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(FirstLoadBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_canReveal) {
+      return;
+    }
+    if (_phase == FirstLoadPhase.loading && _isMoving) {
+      unawaited(_revealOnceSettled());
+      return;
+    }
+    _limit?.cancel();
+    _phase = FirstLoadPhase.loaded;
+  }
+
+  bool get _canReveal =>
+      !widget.isLoading &&
+      _phase != FirstLoadPhase.loaded &&
+      !_isLeaving(routesCarrying(context));
+
+  bool get _isMoving =>
+      !context.disableAnimations &&
+      !(PageSwitchScope.of(context)?.value ?? false) &&
+      isRouteMoving(context);
+
+  Future<void> _revealOnceSettled() async {
+    await whenRouteSettled(context);
+    if (mounted && _canReveal) {
+      setState(() => _phase = FirstLoadPhase.loaded);
+    }
+  }
+
+  @override
+  void dispose() {
+    _limit?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ArrivalHold(
+    ready: _phase == FirstLoadPhase.loaded,
+    child: widget.builder(context, _phase),
+  );
+}
+
+/// Shows a first load as [FirstLoadBuilder] has it, then its content or what
+/// stands in for none.
 class NullStatusSwitcher extends StatefulWidget {
   final bool isLoading;
   final bool isEmpty;
@@ -93,17 +188,11 @@ class NullStatusSwitcher extends StatefulWidget {
   final NullStatus? nullStatus;
   final Widget child;
 
-  /// With it, a first load still running when the page first builds may hold
-  /// its push for up to [arrivalHoldLimit], as [ArrivalHold] does; the load
-  /// still shows at once and reveals when it has settled.
-  final bool holdsArrival;
-
   const NullStatusSwitcher({
     super.key,
     this.isLoading = false,
     this.isEmpty = false,
     this.isSearching = false,
-    this.holdsArrival = false,
     this.loadingStatus,
     this.nullStatus,
     required this.child,
@@ -116,88 +205,33 @@ class NullStatusSwitcher extends StatefulWidget {
 class _NullStatusSwitcherState extends State<NullStatusSwitcher> {
   static const _exitDuration = Duration(milliseconds: 150);
 
-  late var _revealed = !widget.isLoading;
   // A caller may drop its status once loaded; the one shown leaves as it came.
   late var _loadingStatus = widget.loadingStatus;
-  Completer<void>? _shownLongEnough;
-  Timer? _floor;
-  var _revealing = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_revealed && _shownLongEnough == null && _arrivesOnRoute()) {
-      final shown = _shownLongEnough = Completer<void>();
-      _floor = Timer(minimumLoadingDuration, shown.complete);
-    }
-  }
-
-  bool _arrivesOnRoute() =>
-      isRouteArriving(context) ||
-      routesCarrying(context).any((route) => !route.isFirst);
 
   @override
   void didUpdateWidget(covariant NullStatusSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
     _loadingStatus = widget.loadingStatus ?? _loadingStatus;
-    if (widget.isLoading || _revealed) {
-      return;
-    }
-    if (_shownLongEnough == null) {
-      _revealed = true;
-    } else {
-      unawaited(_reveal());
-    }
-  }
-
-  Future<void> _reveal() async {
-    if (_revealing) {
-      return;
-    }
-    _revealing = true;
-    await _shownLongEnough!.future;
-    if (!mounted) {
-      return;
-    }
-    if (isRouteArriving(context) || isRouteMoving(context)) {
-      await whenRouteSettled(context);
-      // The bar items start fading in on the frame after the route settles.
-      await SchedulerBinding.instance.endOfFrame;
-      if (!mounted) {
-        return;
-      }
-    }
-    await whenNothingAnimates(besides: _loadingStatus == null ? 1 : 0);
-    if (mounted && !_isLeaving(routesCarrying(context))) {
-      setState(() => _revealed = true);
-    }
   }
 
   @override
-  void dispose() {
-    _floor?.cancel();
-    super.dispose();
-  }
+  Widget build(BuildContext context) =>
+      FirstLoadBuilder(isLoading: widget.isLoading, builder: _buildPhase);
 
-  @override
-  Widget build(BuildContext context) {
-    final switcher = _buildSwitcher(context);
-    if (!widget.holdsArrival) {
-      return switcher;
-    }
-    return ArrivalHold(ready: !widget.isLoading, child: switcher);
-  }
-
-  Widget _buildSwitcher(BuildContext context) {
-    final slot = switch ((widget.isEmpty, widget.isSearching)) {
-      _ when !_revealed => _NullStatusSlot.loading,
-      (true, true) => _NullStatusSlot.noResults,
-      (true, false) => _NullStatusSlot.empty,
-      (false, _) => _NullStatusSlot.content,
+  Widget _buildPhase(BuildContext context, FirstLoadPhase phase) {
+    final slot = switch ((phase, widget.isEmpty, widget.isSearching)) {
+      (FirstLoadPhase.waiting, _, _) => _NullStatusSlot.waiting,
+      (FirstLoadPhase.loading, _, _) => _NullStatusSlot.loading,
+      (_, true, true) => _NullStatusSlot.noResults,
+      (_, true, false) => _NullStatusSlot.empty,
+      (_, false, _) => _NullStatusSlot.content,
     };
+    final isHeld = isRouteHeld(context);
     return AnimatedSwitcher(
-      duration: context.motionDuration(commonDuration),
-      reverseDuration: context.motionDuration(_exitDuration),
+      duration: isHeld ? Duration.zero : context.motionDuration(commonDuration),
+      reverseDuration: isHeld
+          ? Duration.zero
+          : context.motionDuration(_exitDuration),
       switchInCurve: Easing.emphasizedDecelerate,
       switchOutCurve: Curves.easeIn,
       layoutBuilder: (currentChild, previousChildren) => Align(
@@ -231,6 +265,7 @@ class _NullStatusSwitcherState extends State<NullStatusSwitcher> {
       child: KeyedSubtree(
         key: ValueKey(slot),
         child: switch (slot) {
+          _NullStatusSlot.waiting => const SizedBox.shrink(),
           _NullStatusSlot.loading =>
             _loadingStatus ?? const Center(child: ActivityIndicator.page()),
           _NullStatusSlot.noResults => NullStatus(
@@ -283,7 +318,7 @@ class _SurfaceVeil extends StatelessWidget {
   }
 }
 
-enum _NullStatusSlot { loading, empty, noResults, content }
+enum _NullStatusSlot { waiting, loading, empty, noResults, content }
 
 class NullStatus extends StatefulWidget {
   final String? label;
@@ -442,7 +477,6 @@ class _EnterItemState extends State<_EnterItem>
     return FadeSlideEnterTransition(
       animation: animation,
       distance: _enterRise,
-      axis: Axis.vertical,
       child: widget.child,
     );
   }
@@ -475,8 +509,6 @@ class _EmptyIllustrationState extends State<EmptyIllustration>
     value: 1,
   );
   final _entrance = _Entrance.values[_random.nextInt(_Entrance.values.length)];
-  final _shape = _shapes[_random.nextInt(_shapes.length)];
-  final _layout = _layouts[_random.nextInt(_layouts.length)];
   bool? _wasVisible;
   Animation<double>? _routeAnimation;
   bool _pendingEntrance = false;
@@ -485,11 +517,7 @@ class _EmptyIllustrationState extends State<EmptyIllustration>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncRouteAnimation();
-    // Kept-alive nav pages use AutomaticKeepAlive, which never mutes their
-    // tickers, so PageActivityScope is the only signal that a page was
-    // reopened; pushed routes additionally mute tickers when covered. Replay
-    // the entrance on the rising edge of either so the glyph animates on every
-    // open, not just the first mount.
+    // Kept-alive tabs can be hidden without muting tickers.
     final visible =
         TickerMode.valuesOf(context).enabled &&
         PageActivityScope.isActiveOf(context);
@@ -500,10 +528,7 @@ class _EmptyIllustrationState extends State<EmptyIllustration>
     }
   }
 
-  // A pushed route animates its whole page in, so its animation is still
-  // running at first mount and the glyph would otherwise settle on its final
-  // frame with no entrance. Hold at the start and let the route's completion
-  // release it, so the glyph draws itself in once the page has landed.
+  // A push carries the text in; start the glyph once the page lands.
   void _requestEntrance() {
     if (context.disableAnimations) {
       _pendingEntrance = false;
@@ -566,10 +591,17 @@ class _EmptyIllustrationState extends State<EmptyIllustration>
         child: CustomPaint(
           key: ValueKey(type),
           painter: _IllustrationPainter(
-            shape: _shape,
+            shape: switch (type) {
+              ShapedIllustration(:final shape) => shape,
+              Illustration.search => shapes.MaterialShapes.flower,
+              Illustration.history => shapes.MaterialShapes.bun,
+              _ when type.isError => shapes.MaterialShapes.softBurst,
+              _ => shapes.MaterialShapes.cookie12Sided,
+            },
             glyph: type.glyph,
-            color: type.isError ? colorScheme.error : colorScheme.primary,
-            layout: _layout,
+            palette: type.isError
+                ? _IllustrationPalette.error(colorScheme)
+                : _IllustrationPalette(colorScheme),
             entrance: _entrance,
             progress: _controller,
           ),
@@ -580,104 +612,73 @@ class _EmptyIllustrationState extends State<EmptyIllustration>
   }
 }
 
+class _IllustrationPalette {
+  final Color shape;
+  final Color ink;
+  final Color highlight;
+  final Color accent;
+  final Color accentContainer;
+
+  _IllustrationPalette(ColorScheme colorScheme)
+    : shape = colorScheme.primaryContainer,
+      ink = colorScheme.onPrimaryContainer,
+      highlight = colorScheme.primary,
+      accent = colorScheme.tertiary,
+      accentContainer = colorScheme.tertiaryContainer;
+
+  _IllustrationPalette.error(ColorScheme colorScheme)
+    : shape = colorScheme.errorContainer,
+      ink = colorScheme.onErrorContainer,
+      highlight = colorScheme.error,
+      accent = colorScheme.error,
+      accentContainer = colorScheme.errorContainer;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _IllustrationPalette &&
+      other.shape == shape &&
+      other.ink == ink &&
+      other.highlight == highlight &&
+      other.accent == accent &&
+      other.accentContainer == accentContainer;
+
+  @override
+  int get hashCode =>
+      Object.hash(shape, ink, highlight, accent, accentContainer);
+}
+
 /// Every choreography must land on the same final frame, since a skipped
 /// entrance paints that frame directly.
 enum _Entrance { spin, morph, orbit }
 
-enum _Accent { dot, ring, tile, plus, dash, wave }
+enum _Accent { blob, dot, ring }
 
-typedef _ShapePose = ({double scale, double turn, double morph});
+typedef _ShapePose = ({double scale, double turn, double morph, double alpha});
 typedef _GlyphPose = ({double scale, double rise, double fill, double alpha});
 typedef _AccentPose = ({double scale, double drift, double orbit, double turn});
 
-/// Shapes that leave the glyph a margin all round; a freer one cuts in too close.
-final _shapes = [
-  shapes.MaterialShapes.circle,
-  shapes.MaterialShapes.cookie9Sided,
-  shapes.MaterialShapes.cookie12Sided,
-  // Inset so its corners do not make it read larger than the others.
-  shapes.RoundedPolygon.rectangle(
-    width: 0.9,
-    height: 0.9,
-    rounding: const shapes.CornerRounding(radius: 0.28, smoothing: 1),
-    centerX: 0.5,
-    centerY: 0.5,
-  ),
-];
-
-const _layouts = <List<(_Accent, Offset, double, double)>>[
-  [
-    (_Accent.dot, Offset(-0.42, -0.2), 0.05, 0),
-    (_Accent.ring, Offset(0.43, 0.12), 0.075, 0),
-    (_Accent.tile, Offset(-0.33, 0.35), 0.12, 0.26),
-  ],
-  [
-    (_Accent.plus, Offset(0.38, -0.36), 0.09, 0),
-    (_Accent.dot, Offset(0.46, -0.1), 0.04, 0),
-    (_Accent.dash, Offset(-0.4, 0.3), 0.12, -0.8),
-    (_Accent.ring, Offset(-0.38, -0.36), 0.06, 0),
-  ],
-  [
-    (_Accent.wave, Offset(-0.38, -0.38), 0.15, 0),
-    (_Accent.dot, Offset(0.4, 0.34), 0.06, 0),
-    (_Accent.dot, Offset(0.46, 0.18), 0.035, 0),
-    (_Accent.plus, Offset(-0.43, 0.2), 0.09, 0.4),
-  ],
-  [
-    (_Accent.ring, Offset(0.37, -0.37), 0.1, 0),
-    (_Accent.dash, Offset(0.42, 0.28), 0.1, 1.1),
-    (_Accent.dot, Offset(-0.44, -0.05), 0.045, 0),
-    (_Accent.tile, Offset(-0.38, 0.36), 0.08, -0.4),
-  ],
-  [
-    (_Accent.tile, Offset(0.38, -0.36), 0.11, 0.4),
-    (_Accent.wave, Offset(-0.36, 0.4), 0.16, -0.2),
-    (_Accent.dot, Offset(-0.42, -0.28), 0.05, 0),
-  ],
-  [
-    (_Accent.dot, Offset(-0.33, -0.4), 0.07, 0),
-    (_Accent.dot, Offset(-0.46, -0.22), 0.035, 0),
-    (_Accent.plus, Offset(0.42, 0.3), 0.09, 0.3),
-    (_Accent.dash, Offset(0.38, -0.38), 0.11, 0.8),
-  ],
-  [
-    (_Accent.plus, Offset(-0.4, -0.33), 0.1, 0),
-    (_Accent.ring, Offset(0.42, 0.33), 0.085, 0),
-    (_Accent.wave, Offset(0.36, -0.4), 0.14, 0.2),
-    (_Accent.dot, Offset(-0.44, 0.26), 0.04, 0),
-  ],
-  [
-    (_Accent.ring, Offset(-0.36, 0.38), 0.11, 0),
-    (_Accent.dot, Offset(0.4, -0.34), 0.06, 0),
-    (_Accent.tile, Offset(0.46, -0.12), 0.06, 0.3),
-    (_Accent.dash, Offset(-0.44, -0.2), 0.1, 1.4),
-  ],
-];
-
 class _IllustrationPainter extends CustomPainter {
   static const _shapeExtent = 0.72;
+  static const _haloExtent = 0.84;
   static const _glyphExtent = 0.4;
-  static const _shapeAlpha = 0.15;
-  static const _softAccentAlpha = 0.4;
-  static final _wave = Path()
-    ..moveTo(-0.5, 0)
-    ..quadraticBezierTo(-0.25, -0.5, 0, 0)
-    ..quadraticBezierTo(0.25, 0.5, 0.5, 0);
+  static const _accents = [
+    (_Accent.blob, Offset(-0.32, 0.3), 0.14),
+    (_Accent.dot, Offset(-0.4, -0.18), 0.05),
+    (_Accent.ring, Offset(0.42, 0.15), 0.075),
+  ];
   static final _paths = Expando<Path>();
   static final _morphs = Expando<shapes.Morph>();
 
   final shapes.RoundedPolygon shape;
   final Glyph glyph;
-  final Color color;
-  final List<(_Accent, Offset, double, double)> layout;
+  final _IllustrationPalette palette;
   final _Entrance entrance;
   final Animation<double> progress;
 
   _IllustrationPainter({
     required this.shape,
     required this.glyph,
-    required this.color,
-    required this.layout,
+    required this.palette,
     required this.entrance,
     required this.progress,
   }) : super(repaint: progress);
@@ -687,15 +688,18 @@ class _IllustrationPainter extends CustomPainter {
     final t = progress.value;
     final side = size.shortestSide;
     final center = size.center(Offset.zero);
-    final (body, mark) = _poseAt(t);
+    final (halo, body, mark) = _poseAt(t);
 
     _paintShape(
       canvas,
-      body,
+      halo,
       center,
-      side * _shapeExtent,
-      color.withValues(alpha: color.a * _shapeAlpha),
+      side * _haloExtent,
+      palette.highlight.withValues(
+        alpha: palette.highlight.a * 0.14 * halo.alpha,
+      ),
     );
+    _paintShape(canvas, body, center, side * _shapeExtent, palette.shape);
     if (mark.scale > 0) {
       _paintGlyph(
         canvas,
@@ -703,12 +707,12 @@ class _IllustrationPainter extends CustomPainter {
         center + Offset(0, side * mark.rise),
         side * _glyphExtent * mark.scale,
         mark.fill,
-        color.withValues(alpha: color.a * mark.alpha),
+        palette.ink.withValues(alpha: palette.ink.a * mark.alpha),
       );
     }
 
-    for (final (index, (accent, offset, extent, rest)) in layout.indexed) {
-      final pose = _accentAt(t, index, layout.length);
+    for (final (index, (accent, offset, extent)) in _accents.indexed) {
+      final pose = _accentAt(t, index);
       if (pose.scale <= 0) {
         continue;
       }
@@ -717,59 +721,47 @@ class _IllustrationPainter extends CustomPainter {
           Offset.fromDirection(offset.direction + pose.orbit, offset.distance) *
               side *
               pose.drift;
-      canvas.save();
-      canvas.translate(at.dx, at.dy);
-      canvas.rotate(rest + pose.turn);
-      canvas.scale(side * extent * pose.scale);
-      _paintAccent(canvas, accent);
-      canvas.restore();
+      final diameter = side * extent * pose.scale;
+      switch (accent) {
+        case _Accent.blob:
+          _paintPath(
+            canvas,
+            _paths[shapes.MaterialShapes.cookie4Sided] ??= shapes
+                .MaterialShapes
+                .cookie4Sided
+                .toPath(),
+            at,
+            diameter,
+            math.pi / 12 + pose.turn,
+            palette.accentContainer,
+          );
+        case _Accent.dot:
+          canvas.drawCircle(at, diameter / 2, Paint()..color = palette.accent);
+        case _Accent.ring:
+          final width = diameter * 0.28;
+          canvas.drawCircle(
+            at,
+            (diameter - width) / 2,
+            Paint()
+              ..color = palette.highlight
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = width,
+          );
+      }
     }
   }
 
-  void _paintAccent(Canvas canvas, _Accent accent) {
-    final soft = color.withValues(alpha: color.a * _softAccentAlpha);
-    Paint stroke(Color color, double width) => Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..strokeCap = StrokeCap.round;
-    switch (accent) {
-      case _Accent.dot:
-        canvas.drawCircle(Offset.zero, 0.5, Paint()..color = color);
-      case _Accent.ring:
-        canvas.drawCircle(Offset.zero, 0.36, stroke(color, 0.28));
-      case _Accent.tile:
-        canvas.drawRSuperellipse(
-          RSuperellipse.fromRectAndRadius(
-            const Rect.fromLTRB(-0.5, -0.5, 0.5, 0.5),
-            const Radius.circular(0.3),
-          ),
-          Paint()..color = soft,
-        );
-      case _Accent.plus:
-        final paint = stroke(color, 0.26);
-        canvas.drawLine(const Offset(-0.37, 0), const Offset(0.37, 0), paint);
-        canvas.drawLine(const Offset(0, -0.37), const Offset(0, 0.37), paint);
-      case _Accent.dash:
-        canvas.drawLine(
-          const Offset(-0.38, 0),
-          const Offset(0.38, 0),
-          stroke(soft, 0.24),
-        );
-      case _Accent.wave:
-        canvas.drawPath(_wave, stroke(soft, 0.2));
-    }
-  }
-
-  (_ShapePose, _GlyphPose) _poseAt(double t) {
+  (_ShapePose, _ShapePose, _GlyphPose) _poseAt(double t) {
     switch (entrance) {
       case _Entrance.spin:
         _ShapePose spun(double settle) => (
           scale: lerpDouble(0.6, 1, settle)!,
           turn: -math.pi / 3 * (1 - settle),
           morph: 1,
+          alpha: 1,
         );
         return (
+          spun(_phase(t, 0.08, 0.75, Curves.easeOutBack)),
           spun(_phase(t, 0, 0.65, Curves.easeOutBack)),
           (
             scale:
@@ -791,10 +783,12 @@ class _IllustrationPainter extends CustomPainter {
             )!,
             turn: math.pi / 2 * (1 - morph),
             morph: morph,
+            alpha: 1,
           );
         }
         final rise = _phase(t, 0.2, 0.6, Curves.easeOutBack);
         return (
+          morphed(0.15, 0.8),
           morphed(0.05, 0.65),
           (
             scale: lerpDouble(0.8, 1, rise)!,
@@ -804,7 +798,14 @@ class _IllustrationPainter extends CustomPainter {
           ),
         );
       case _Entrance.orbit:
+        final ripple = _phase(t, 0.2, 0.75, Curves.easeOutCubic);
         return (
+          (
+            scale: lerpDouble(_shapeExtent / _haloExtent, 1, ripple)!,
+            turn: 0,
+            morph: 1,
+            alpha: ripple,
+          ),
           (
             scale: lerpDouble(
               0.3,
@@ -813,6 +814,7 @@ class _IllustrationPainter extends CustomPainter {
             )!,
             turn: 0,
             morph: 1,
+            alpha: 1,
           ),
           (
             scale: _phase(t, 0.15, 0.7, const ElasticOutCurve(0.5)),
@@ -824,7 +826,7 @@ class _IllustrationPainter extends CustomPainter {
     }
   }
 
-  _AccentPose _accentAt(double t, int index, int count) {
+  _AccentPose _accentAt(double t, int index) {
     switch (entrance) {
       case _Entrance.spin:
         final begin = 0.4 + index * 0.08;
@@ -836,7 +838,7 @@ class _IllustrationPainter extends CustomPainter {
           turn: -math.pi / 4 * (1 - enter),
         );
       case _Entrance.morph:
-        final begin = 0.45 + (count - 1 - index) * 0.07;
+        final begin = 0.45 + (_accents.length - 1 - index) * 0.07;
         final enter = _phase(t, begin, begin + 0.3, Curves.easeOutBack);
         return (
           scale: enter,
@@ -918,8 +920,7 @@ class _IllustrationPainter extends CustomPainter {
   bool shouldRepaint(covariant _IllustrationPainter oldDelegate) =>
       oldDelegate.shape != shape ||
       oldDelegate.glyph != glyph ||
-      oldDelegate.color != color ||
-      oldDelegate.layout != layout ||
+      oldDelegate.palette != palette ||
       oldDelegate.entrance != entrance ||
       oldDelegate.progress != progress;
 }

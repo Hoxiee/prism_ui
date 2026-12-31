@@ -59,31 +59,49 @@ void main() {
     );
   }
 
-  testWidgets('a row is as tall as the rows it groups with unless it says '
-      'otherwise', (tester) async {
-    await tester.pumpWidget(
-      TestApp(
-        child: HostScaffold(
-          body: generateSection(
-            items: [
-              DecorationListItem(title: const Text('plain'), onPressed: () {}),
-              DecorationListItem(
-                title: const Text('short'),
-                minHeight: 48,
-                onPressed: () {},
-              ),
-            ],
+  for (final textScale in [1.0, 1.5]) {
+    testWidgets('a row stands as tall as its content and the padding around it '
+        'at ${textScale}x', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        TestApp(
+          child: HostScaffold(
+            body: generateSection(
+              items: [
+                const DecorationListItem(title: Text('plain')),
+                const DecorationListItem(
+                  title: Text('tight'),
+                  minVerticalPadding: 14,
+                ),
+                const DecorationListItem(
+                  title: Text('marked'),
+                  leading: SizedBox.square(dimension: 48),
+                  minVerticalPadding: 12,
+                ),
+                const DecorationListItem(
+                  title: Text('reached into'),
+                  leading: SizedBox.square(dimension: 48),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    expect(
-      tester.getSize(find.byType(DecorationListItem).first).height,
-      listRowExtent(titleHeight: 22),
-    );
-    expect(tester.getSize(find.byType(DecorationListItem).last).height, 48);
-  });
+      final text = tester.getSize(find.text('plain')).height;
+      final rows = find.byType(DecorationListItem);
+      expect(
+        [for (var i = 0; i < 4; i++) tester.getSize(rows.at(i)).height],
+        [
+          text + 2 * listRowVerticalPadding,
+          text + 2 * 14,
+          48 + 2 * 12,
+          text + 2 * listRowVerticalPadding,
+        ],
+      );
+    });
+  }
 
   testWidgets(
     'a row lower than a tap target keeps to it where taps are padded, so '
@@ -97,7 +115,6 @@ void main() {
                 for (final title in ['a', 'b'])
                   DecorationListItem(
                     title: Text(title),
-                    minHeight: 40,
                     minVerticalPadding: 8,
                     onPressed: () {},
                   ),
@@ -114,7 +131,7 @@ void main() {
         _ => true,
       };
       final rows = find.byType(DecorationListItem);
-      expect(tester.getSize(rows.first).height, padded ? 48 : 40);
+      expect(tester.getSize(rows.first).height, padded ? 48 : listRowMinHeight);
       expect(
         tester.getSize(find.byType(ListRow).first).height,
         tester.getSize(rows.first).height,

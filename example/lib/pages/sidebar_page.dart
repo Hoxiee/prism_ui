@@ -71,7 +71,7 @@ class _SidebarPageState extends State<SidebarPage> {
                 NavigationSidebar(
                   destinations: [
                     for (var i = 0; i < _labels.length; i++)
-                      SidebarDestination(
+                      NavigationDestination(
                         glyph: _glyphs[i],
                         label: _labels[i],
                         group: _groups[i],

@@ -91,6 +91,10 @@ extension ChromeSurfaceExt on ColorScheme {
       : surfaceContainerHighest;
 }
 
+/// What a drop shadow's opacity is multiplied by, as it hardly shows on dark.
+double shadowStrengthOf(ColorScheme colorScheme) =>
+    colorScheme.brightness == Brightness.dark ? 3 : 1;
+
 extension ElevatedSurfaceExt on ColorScheme {
   ColorScheme get elevated {
     if (brightness != Brightness.dark) {

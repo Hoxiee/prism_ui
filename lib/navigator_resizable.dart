@@ -463,6 +463,9 @@ class _RenderResizableBox extends RenderAligningShiftedBox {
   // A page reports its size from its own layout, which runs after this box's
   // in the same frame, so the new size waits for the next one.
   void _handlePreferredSizeChange() {
+    if (hasSize && constraints.isTight) {
+      return;
+    }
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.scheduleFrameCallback((_) {
@@ -484,16 +487,13 @@ class _RenderResizableBox extends RenderAligningShiftedBox {
 
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) {
-    return constraints.constrain(_preferredSize.value);
+    return constraints.isTight
+        ? constraints.biggest
+        : constraints.constrain(_preferredSize.value);
   }
 
   @override
   void performLayout() {
-    assert(
-      !constraints.isTight,
-      'NavigatorResizable sizes itself to its route, so it needs loose '
-      'constraints, but got $constraints from ${parent.runtimeType}.',
-    );
     assert(
       constraints.hasBoundedWidth && constraints.hasBoundedHeight,
       'NavigatorResizable lays its routes out within its own constraints, so '

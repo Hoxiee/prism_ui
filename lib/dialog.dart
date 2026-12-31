@@ -382,7 +382,6 @@ class _AlertFrame extends StatelessWidget {
 
 class AlertDialog extends StatelessWidget {
   final String title;
-  final Widget? trailing;
   final Widget? child;
 
   /// Text buttons, laid out as an iOS alert lays out its own: the last one
@@ -394,13 +393,17 @@ class AlertDialog extends StatelessWidget {
   /// Sets the fields in [child] as an iOS alert does: as wide as its buttons.
   final bool hasFields;
 
+  /// Lines text among the fields of [hasFields] up with the title.
+  static const fieldTextPadding = EdgeInsets.symmetric(
+    horizontal: _textInset - _actionInset,
+  );
+
   /// The last action destroys data: red on the plain fill, as in UIKit.
   final bool destructive;
 
   const AlertDialog({
     super.key,
     required this.title,
-    this.trailing,
     this.actions,
     this.child,
     this.padding,
@@ -522,142 +525,12 @@ class AlertDialog extends StatelessWidget {
     );
   }
 
-  Widget _buildTitle() {
-    final trailing = this.trailing;
-    if (!hasFields) {
-      return trailing == null
-          ? Text(title)
-          : Row(
-              children: [
-                Expanded(child: Text(title)),
-                trailing,
-              ],
-            );
-    }
-    final text = Text(title, textAlign: TextAlign.center);
-    if (trailing == null) {
-      return SizedBox(width: double.infinity, child: text);
-    }
-    return _CenteredTitle(title: text, trailing: trailing);
-  }
-}
-
-/// A title centred on its whole width, beside a control at its end.
-class _CenteredTitle extends MultiChildRenderObjectWidget {
-  _CenteredTitle({required Widget title, required Widget trailing})
-    : super(children: [title, trailing]);
-
-  @override
-  _RenderCenteredTitle createRenderObject(BuildContext context) {
-    return _RenderCenteredTitle(textDirection: Directionality.of(context));
-  }
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderCenteredTitle renderObject,
-  ) {
-    renderObject.textDirection = Directionality.of(context);
-  }
-}
-
-class _RenderCenteredTitle extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
-  _RenderCenteredTitle({required TextDirection textDirection})
-    : _textDirection = textDirection;
-
-  TextDirection _textDirection;
-
-  set textDirection(TextDirection value) {
-    if (value == _textDirection) {
-      return;
-    }
-    _textDirection = value;
-    markNeedsLayout();
-  }
-
-  RenderBox get _title => firstChild!;
-
-  RenderBox get _trailing => lastChild!;
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! MultiChildLayoutParentData) {
-      child.parentData = MultiChildLayoutParentData();
-    }
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) =>
-      _title.getMinIntrinsicWidth(height) +
-      _trailing.getMinIntrinsicWidth(height) * 2;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) =>
-      _title.getMaxIntrinsicWidth(height) +
-      _trailing.getMaxIntrinsicWidth(height) * 2;
-
-  @override
-  double computeMinIntrinsicHeight(double width) => math.max(
-    _title.getMinIntrinsicHeight(width),
-    _trailing.getMinIntrinsicHeight(width),
-  );
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => math.max(
-    _title.getMaxIntrinsicHeight(width),
-    _trailing.getMaxIntrinsicHeight(width),
-  );
-
-  double _widthOf(BoxConstraints constraints, double side) =>
-      constraints.hasBoundedWidth
-      ? constraints.maxWidth
-      : _title.getMaxIntrinsicWidth(double.infinity) + side * 2;
-
-  BoxConstraints _titleConstraints(double width, double side) =>
-      BoxConstraints.tightFor(width: math.max(0.0, width - side * 2));
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) {
-    final trailing = _trailing.getDryLayout(constraints.loosen());
-    final width = _widthOf(constraints, trailing.width);
-    final title = _title.getDryLayout(_titleConstraints(width, trailing.width));
-    return constraints.constrain(
-      Size(width, math.max(title.height, trailing.height)),
-    );
-  }
-
-  @override
-  void performLayout() {
-    _trailing.layout(constraints.loosen(), parentUsesSize: true);
-    final side = _trailing.size.width;
-    final width = _widthOf(constraints, side);
-    _title.layout(_titleConstraints(width, side), parentUsesSize: true);
-    size = constraints.constrain(
-      Size(width, math.max(_title.size.height, _trailing.size.height)),
-    );
-    final rtl = _textDirection == TextDirection.rtl;
-    (_title.parentData! as MultiChildLayoutParentData).offset = Offset(
-      side,
-      (size.height - _title.size.height) / 2,
-    );
-    (_trailing.parentData! as MultiChildLayoutParentData).offset = Offset(
-      rtl ? 0 : size.width - side,
-      (size.height - _trailing.size.height) / 2,
-    );
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    defaultPaint(context, offset);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    return defaultHitTestChildren(result, position: position);
-  }
+  Widget _buildTitle() => hasFields
+      ? SizedBox(
+          width: double.infinity,
+          child: Text(title, textAlign: TextAlign.center),
+        )
+      : Text(title);
 }
 
 /// Text buttons laid out and filled as [AlertDialog] sets its own.

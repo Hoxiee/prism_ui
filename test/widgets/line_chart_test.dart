@@ -12,7 +12,6 @@ final _canvas = find.descendant(
 Widget _chart(
   List<double> values, {
   required int revision,
-  double baselineRatio = 1,
   double minScale = 1,
   int capacity = 30,
   Color color = _color,
@@ -27,7 +26,6 @@ Widget _chart(
         capacity: capacity,
         minScale: minScale,
         color: color,
-        baselineRatio: baselineRatio,
       ),
     ),
   );
@@ -81,11 +79,9 @@ void main() {
   });
 
   testWidgets('an idle chart lies on its baseline', (tester) async {
-    await tester.pumpWidget(
-      _chart(List.filled(10, 0.0), revision: 10, baselineRatio: 0.9),
-    );
+    await tester.pumpWidget(_chart(List.filled(10, 0.0), revision: 10));
 
-    expect(_lineBounds(tester).top, closeTo(90, 0.01));
+    expect(_lineBounds(tester).top, closeTo(100, 0.01));
   });
 
   testWidgets('a clear starts the chart over', (tester) async {
@@ -96,40 +92,33 @@ void main() {
     expect(_lineBounds(tester).height, 0);
   });
 
-  testWidgets(
-    'a zero delta reuses samples but applies scale, baseline and color',
-    (tester) async {
-      await tester.pumpWidget(_chart(const [1], revision: 1));
-      final height = _lineBounds(tester).height;
-      expect(height, closeTo(98 * 0.420919625, 0.01));
-      const tint = Color(0x802288AA);
-      await tester.pumpWidget(
-        _chart(
-          const [0],
-          revision: 1,
-          baselineRatio: 0.8,
-          minScale: 2,
-          color: tint,
-        ),
-      );
-      final line = _lineBounds(tester);
-      expect(line.bottom, closeTo(80, 0.01));
-      expect(line.height, closeTo(height * 78 / 98 / 2, 0.01));
-      expect(
-        tester.renderObject(_canvas),
-        paints
-          ..save()
-          ..clipRect(rect: const Rect.fromLTWH(0, 0, 290, 100))
-          ..path(
-            style: PaintingStyle.fill,
-            color: tint.withValues(alpha: tint.a * 0.14),
-          )
-          ..path(style: PaintingStyle.stroke, color: tint, strokeWidth: 2)
-          ..restore(),
-      );
-      expect(tester.binding.hasScheduledFrame, isFalse);
-    },
-  );
+  testWidgets('a zero delta reuses samples but applies scale and color', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_chart(const [1], revision: 1));
+    final height = _lineBounds(tester).height;
+    expect(height, closeTo(98 * 0.420919625, 0.01));
+    const tint = Color(0x802288AA);
+    await tester.pumpWidget(
+      _chart(const [0], revision: 1, minScale: 2, color: tint),
+    );
+    final line = _lineBounds(tester);
+    expect(line.bottom, closeTo(100, 0.01));
+    expect(line.height, closeTo(height / 2, 0.01));
+    expect(
+      tester.renderObject(_canvas),
+      paints
+        ..save()
+        ..clipRect(rect: const Rect.fromLTWH(0, 0, 290, 100))
+        ..path(
+          style: PaintingStyle.fill,
+          color: tint.withValues(alpha: tint.a * 0.14),
+        )
+        ..path(style: PaintingStyle.stroke, color: tint, strokeWidth: 2)
+        ..restore(),
+    );
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
 
   testWidgets(
     'a capacity change, rollback or missing tail replaces the window',
@@ -170,23 +159,6 @@ void main() {
       );
     },
   );
-
-  testWidgets('the static scale includes the Catmull-Rom control points', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_chart(const [1, 0, 0], revision: 3));
-    const left = 0.2150822685;
-    const peak = 0.2787378616;
-    const right = 0.2520826249;
-    const control = peak + (right - left) / 6;
-    expect(_lineBounds(tester).top, closeTo(100 - 98 * control, 0.001));
-    await tester.pumpWidget(_chart(const [10, 0, 0], revision: 0));
-    final metric = _line(tester).computeMetrics().single;
-    expect(
-      metric.getTangentForOffset(metric.length)!.position.dy,
-      closeTo(100 - 98 * 0.1730452311 / control, 0.001),
-    );
-  });
 
   test('a shrinking first segment approaches the new endpoint tangent', () {
     const tail = [Offset(0, 15), Offset(100, 65), Offset(180, 10)];
@@ -235,14 +207,14 @@ void main() {
     expect(sawVertical, isTrue);
   });
 
-  testWidgets('monotone samples use the smoothed peak without a transition', (
+  testWidgets('samples use the smoothed peak without a transition', (
     tester,
   ) async {
     Widget plot(List<double> values, int revision) => Center(
       child: SizedBox(
         width: 290,
         height: 100,
-        child: LineChart.monotone(
+        child: LineChart(
           values: values,
           revision: revision,
           capacity: 30,

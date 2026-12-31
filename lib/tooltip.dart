@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/shape.dart';
+import 'package:prism_ui/text_selection_controls.dart' show isDesktopPlatform;
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
 
@@ -61,14 +61,7 @@ class _TooltipBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = switch (defaultTargetPlatform) {
-      TargetPlatform.macOS ||
-      TargetPlatform.linux ||
-      TargetPlatform.windows => true,
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.iOS => false,
-    };
+    final desktop = isDesktopPlatform;
     final dark = Theme.brightnessOf(context) == Brightness.dark;
     final themed = Theme.of(context).tooltipTheme;
     final style =

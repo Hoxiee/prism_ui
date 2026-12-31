@@ -152,9 +152,17 @@ class EntryTransition extends StatelessWidget {
     final animation = this.animation ?? kAlwaysCompleteAnimation;
     return IgnorePointer(
       ignoring: leaving,
-      child: SizeTransition(
-        sizeFactor: animation.drive(_size),
-        alignment: alignment,
+      child: AnimatedBuilder(
+        animation: animation,
+        // A settled row reaches a pixel under the next.
+        builder: (_, child) => ClipRect(
+          clipBehavior: animation.isCompleted ? Clip.none : Clip.hardEdge,
+          child: Align(
+            alignment: alignment,
+            heightFactor: _size.evaluate(animation),
+            child: child,
+          ),
+        ),
         child: FadeTransition(opacity: animation.drive(_fade), child: child),
       ),
     );

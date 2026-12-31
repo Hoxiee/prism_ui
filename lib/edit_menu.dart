@@ -24,9 +24,6 @@ const _cellPadding = 16.0;
 const _cellPressInset = 2.0;
 const _cellPressHeight = 32.0;
 const _separatorHeight = 18.0;
-// The pressed row of PopupMenu.
-const _pressedDark = Color(0x40CCCCCC);
-const _pressedLight = Color(0x66BCBCBC);
 const _chevronSize = 36.0;
 const _margin = 16.0;
 const _lineGap = 15.0;
@@ -194,6 +191,10 @@ class _EditMenuState extends State<_EditMenu>
   }
 
   List<double> _cellWidths(BuildContext context, TextStyle style) {
+    final drawnStyle = drawnTextStyle(
+      style,
+      boldText: MediaQuery.boldTextOf(context),
+    );
     final painter = TextPainter(
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -202,7 +203,7 @@ class _EditMenuState extends State<_EditMenu>
       return [
         for (final item in widget.route.items.value)
           ((painter
-                    ..text = TextSpan(text: item.label, style: style)
+                    ..text = TextSpan(text: item.label, style: drawnStyle)
                     ..layout())
                   .width
                   .ceilToDouble() +
@@ -323,7 +324,6 @@ class _EditMenuState extends State<_EditMenu>
                   child: PressRegion(
                     onTap: _unfold.forward,
                     canRequestFocus: false,
-                    excludeFromSemantics: true,
                     shape: AppShape.circle,
                     fill: colorScheme.onSurface.withValues(alpha: 0.05),
                     overlay: _pressOverlay(context),
@@ -389,9 +389,7 @@ class _EditMenuState extends State<_EditMenu>
   }
 
   Color _pressedColor(BuildContext context) =>
-      Theme.brightnessOf(context) == Brightness.dark
-      ? _pressedDark
-      : _pressedLight;
+      PressRegion.pressedColorOf(Theme.brightnessOf(context));
 
   WidgetStateProperty<Color?> _pressOverlay(BuildContext context) {
     final pressed = _pressedColor(context);

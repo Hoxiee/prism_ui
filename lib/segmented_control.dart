@@ -13,6 +13,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/metrics.dart';
+import 'package:prism_ui/navigation_destination.dart';
 import 'package:prism_ui/navigation_dock.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/segmented_control_boxes.dart';
@@ -172,7 +173,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
   }
 
   List<TextPainter> _labelsFor({
-    required TextStyle style,
+    required TextStyle? style,
     required TextScaler scaler,
     required TextDirection direction,
   }) {
@@ -328,6 +329,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
     _instant = MediaQuery.disableAnimationsOf(context);
     _glass = LiquidGlassScope.of(context);
     final scaler = MediaQuery.textScalerOf(context);
+    final boldText = MediaQuery.boldTextOf(context);
     final direction = Directionality.of(context);
     final segments = widget.segments;
     final count = segments.length;
@@ -360,7 +362,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
               }
             }
             final labels = _labelsFor(
-              style: chosen,
+              style: drawnTextStyle(chosen, boldText: boldText),
               scaler: scaler,
               direction: direction,
             );
@@ -370,6 +372,9 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
                 _ThumbDrag: GestureRecognizerFactoryWithHandlers<_ThumbDrag>(
                   _ThumbDrag.new,
                   (drag) => drag
+                    ..gestureSettings = MediaQuery.maybeGestureSettingsOf(
+                      context,
+                    )
                     ..grabs = _grabs
                     ..dragStartBehavior = DragStartBehavior.down
                     ..onDown = _handleDown
@@ -751,7 +756,7 @@ class GlyphSegmentedControl<T> extends StatelessWidget {
           position: position,
           destinations: [
             for (final segment in segments)
-              NavigationDockDestination(
+              NavigationDestination(
                 id: segment.value,
                 glyph: segment.glyph,
                 label: segment.label,

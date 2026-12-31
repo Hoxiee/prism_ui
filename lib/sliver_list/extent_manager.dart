@@ -21,18 +21,11 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
-import 'dart:ui';
-
 import 'extent_list.dart';
 
 abstract class ExtentManagerDelegate {
   double estimateExtentForItem(int? index);
-  double getOffsetToReveal(
-    int index,
-    double alignment, {
-    required bool estimationOnly,
-    Rect? rect,
-  });
+  double getOffsetToReveal(int index, double alignment);
 }
 
 class ExtentManager {
@@ -64,11 +57,6 @@ class ExtentManager {
     return _extentList.offsetForIndex(index);
   }
 
-  double getOffsetToReveal(int index, double alignment, {Rect? rect}) =>
-      delegate.getOffsetToReveal(
-        index,
-        alignment,
-        rect: rect,
-        estimationOnly: false,
-      );
+  double getOffsetToReveal(int index, double alignment) =>
+      delegate.getOffsetToReveal(index, alignment);
 }

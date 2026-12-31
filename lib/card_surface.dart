@@ -23,6 +23,9 @@ class CardSurface extends SingleChildRenderObjectWidget {
   const CardSurface({
     super.key,
     required this.shape,
+    this.hoveredShape,
+    this.morph,
+    this.morphCurve = Curves.linear,
     required this.fill,
     required this.previousFill,
     required this.side,
@@ -49,6 +52,14 @@ class CardSurface extends SingleChildRenderObjectWidget {
   });
 
   final OutlinedBorder shape;
+
+  /// Taken in place of [shape] while a pointer rests on an interactive surface.
+  final OutlinedBorder? hoveredShape;
+
+  /// Restarted to morph between shapes along [morphCurve]; without it a shape
+  /// is taken at once.
+  final AnimationController? morph;
+  final Curve morphCurve;
   final Color fill;
   final Color previousFill;
   final BorderSide side;
@@ -86,6 +97,9 @@ class CardSurface extends SingleChildRenderObjectWidget {
   RenderCardSurface createRenderObject(BuildContext context) =>
       RenderCardSurface(
           shape: shape,
+          hoveredShape: hoveredShape,
+          morph: morph,
+          morphCurve: morphCurve,
           fill: fill,
           previousFill: previousFill,
           side: side,
@@ -117,7 +131,10 @@ class CardSurface extends SingleChildRenderObjectWidget {
     RenderCardSurface renderObject,
   ) {
     renderObject
+      ..morph = morph
+      ..morphCurve = morphCurve
       ..shape = shape
+      ..hoveredShape = hoveredShape
       ..fill = fill
       ..previousFill = previousFill
       ..side = side
@@ -148,6 +165,9 @@ class RenderCardSurface extends RenderShiftedBox
     implements MouseTrackerAnnotation {
   RenderCardSurface({
     required OutlinedBorder shape,
+    required OutlinedBorder? hoveredShape,
+    required AnimationController? morph,
+    required Curve morphCurve,
     required Color fill,
     required Color previousFill,
     required BorderSide side,
@@ -168,6 +188,11 @@ class RenderCardSurface extends RenderShiftedBox
     required bool clipsChild,
     required TextDirection textDirection,
   }) : _shape = shape,
+       _hoveredShape = hoveredShape,
+       _morph = morph,
+       _morphCurve = morphCurve,
+       _from = shape,
+       _to = shape,
        _fill = fill,
        _previousFill = previousFill,
        _side = side,
@@ -213,6 +238,56 @@ class RenderCardSurface extends RenderShiftedBox
       return;
     }
     _shape = value;
+    _retarget();
+  }
+
+  OutlinedBorder? _hoveredShape;
+
+  set hoveredShape(OutlinedBorder? value) {
+    if (_hoveredShape == value) {
+      return;
+    }
+    _hoveredShape = value;
+    _retarget();
+  }
+
+  AnimationController? _morph;
+
+  set morph(AnimationController? value) {
+    if (_morph == value) {
+      return;
+    }
+    if (attached) {
+      _morph?.removeListener(markNeedsPaint);
+      value?.addListener(markNeedsPaint);
+    }
+    _morph = value;
+    markNeedsPaint();
+  }
+
+  Curve _morphCurve;
+
+  set morphCurve(Curve value) => _morphCurve = value;
+
+  OutlinedBorder _from;
+  OutlinedBorder _to;
+
+  OutlinedBorder get _paintedShape {
+    final morph = _morph;
+    return morph == null || morph.isCompleted
+        ? _to
+        : ShapeBorder.lerp(_from, _to, _morphCurve.transform(morph.value))!
+              as OutlinedBorder;
+  }
+
+  void _retarget() {
+    final target = (_hovered && _interactive ? _hoveredShape : null) ?? _shape;
+    if (target == _to) {
+      return;
+    }
+    _from = _paintedShape;
+    _to = target;
+    _morph?.forward(from: 0);
     markNeedsPaint();
   }
 
@@ -381,6 +456,7 @@ class RenderCardSurface extends RenderShiftedBox
       return;
     }
     _interactive = value;
+    _retarget();
     // Repainting lets the mouse tracker pick up the new cursor.
     markNeedsPaint();
     markNeedsSemanticsUpdate();
@@ -446,6 +522,7 @@ class RenderCardSurface extends RenderShiftedBox
       if (_hover.a > 0) {
         markNeedsPaint();
       }
+      _retarget();
     }
     onHover?.call(hovered);
   }
@@ -471,6 +548,7 @@ class RenderCardSurface extends RenderShiftedBox
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _transition.addListener(markNeedsPaint);
+    _morph?.addListener(markNeedsPaint);
     _pressed.addListener(_handlePress);
     _sparkles?.addListener(markNeedsPaint);
     _validForMouseTracker = true;
@@ -479,6 +557,7 @@ class RenderCardSurface extends RenderShiftedBox
   @override
   void detach() {
     _transition.removeListener(markNeedsPaint);
+    _morph?.removeListener(markNeedsPaint);
     _pressed.removeListener(_handlePress);
     _sparkles?.removeListener(markNeedsPaint);
     _validForMouseTracker = false;
@@ -681,6 +760,7 @@ class RenderCardSurface extends RenderShiftedBox
     final rect = _visual.shift(offset);
     final progress = _transition.value;
     var fill = Color.lerp(_previousFill, _fill, progress)!;
+    final shape = _paintedShape;
     if (_hovered && _interactive && _hover.a > 0) {
       fill = Color.alphaBlend(_hover, fill);
     }
@@ -693,16 +773,11 @@ class RenderCardSurface extends RenderShiftedBox
     }
     if (fill.a > 0) {
       final paint = Paint()..color = fill;
-      if (_shape.preferPaintInterior) {
-        _shape.paintInterior(
-          canvas,
-          rect,
-          paint,
-          textDirection: _textDirection,
-        );
+      if (shape.preferPaintInterior) {
+        shape.paintInterior(canvas, rect, paint, textDirection: _textDirection);
       } else {
         canvas.drawPath(
-          _shape.getOuterPath(rect, textDirection: _textDirection),
+          shape.getOuterPath(rect, textDirection: _textDirection),
           paint,
         );
       }
@@ -711,13 +786,13 @@ class RenderCardSurface extends RenderShiftedBox
     if (sparkles != null && !sparkles.isEmpty) {
       canvas
         ..save()
-        ..clipPath(_shape.getOuterPath(rect, textDirection: _textDirection));
+        ..clipPath(shape.getOuterPath(rect, textDirection: _textDirection));
       sparkles.paint(canvas, rect, offset, _inkColor);
       canvas.restore();
     }
     final side = BorderSide.lerp(_previousSide, _side, progress);
     if (side.style != BorderStyle.none && side.width > 0) {
-      _shape
+      shape
           .copyWith(side: side)
           .paint(canvas, rect, textDirection: _textDirection);
     }
@@ -735,7 +810,7 @@ class RenderCardSurface extends RenderShiftedBox
       needsCompositing,
       offset,
       Offset.zero & size,
-      _shape.getOuterPath(_visual, textDirection: _textDirection),
+      shape.getOuterPath(_visual, textDirection: _textDirection),
       (context, offset) => context.paintChild(child, offset + childOffset),
       clipBehavior: Clip.antiAlias,
       oldLayer: _clip.layer,

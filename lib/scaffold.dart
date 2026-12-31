@@ -87,9 +87,7 @@ class PrismScaffold extends StatelessWidget {
     final surface = ScaffoldSurface.of(context);
     final isCompact = surface.isCompact;
     final bottomInset = BottomInsetScope.of(context);
-    // A detent sheet fills the height its detent gives it and clips its own
-    // corners; any other bottom sheet sizes to its content and brings both.
-    final hugsContent = isCompact && !SheetOverhangScope.fillsDetentOf(context);
+    final hugsContent = surface.provider?.type == SheetType.formSheet;
     // The page's bar floats over its body, which finds the bar's height in
     // its MediaQuery top padding.
     final barFloats = !isCompact;
@@ -203,16 +201,10 @@ class PrismScaffold extends StatelessWidget {
         body: footed,
       );
     }
-    final hugging = Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [Flexible(child: footed)],
     );
-    return surface.hasDragHandle
-        ? ClipRSuperellipse(
-            borderRadius: bottomSheetRadiusOf(context),
-            child: hugging,
-          )
-        : hugging;
   }
 }
 
@@ -449,11 +441,8 @@ class AppBarActionButton extends StatelessWidget {
   }
 }
 
-const double appBarActionSpace = 4;
-
 const double barButtonGap = 8;
 const double _headerOverhang = 16;
-const double _iconButtonTapPadding = 4;
 
 /// Where a filled button sits from the app bar edge, leading included: the
 /// bar's layout margin. On a phone iOS 27 sets it to the list's inner inset at
@@ -465,61 +454,29 @@ double appBarActionInset(BuildContext context, bool compact) {
       : ListInsets.compact.leading;
 }
 
-double _iconActionInset(bool isMobileView) => isMobileView ? 4 : 8;
-
 double appBarLeadingWidth(BuildContext context, bool compact) =>
     TonalButtonSize.bar.button + appBarActionInset(context, compact) * 2;
 
 /// A phone view or a sheet: an iOS compact width.
-bool isCompactBar(BuildContext context, bool isMobileView) {
+bool isCompactBar(BuildContext context) {
   final sheet = SheetProvider.of(context)?.type;
-  return isMobileView || (sheet != null && sheet != SheetType.page);
+  return ViewScope.isMobileOf(context) ||
+      (sheet != null && sheet != SheetType.page);
 }
 
-enum AppBarActionEdge {
-  icon,
-  container;
-
-  double spaceOf(BuildContext context, bool isMobileView) => switch (this) {
-    icon => _iconActionInset(isMobileView) - _tapPaddingOf(context),
-    container => appBarActionInset(
-      context,
-      isCompactBar(context, isMobileView),
-    ),
-  };
-
-  double get gap => switch (this) {
-    icon => appBarActionSpace,
-    container => barButtonGap,
-  };
-}
-
-/// Only the touch platforms ask for the 48 dp target that pads the container out.
-double _tapPaddingOf(BuildContext context) =>
-    Theme.of(context).tapTargetSize == TapTargetSize.padded
-    ? _iconButtonTapPadding
-    : 0;
-
-List<Widget> genActions(
-  List<Widget> actions, {
-  required AppBarActionEdge edge,
-}) {
+List<Widget> genActions(List<Widget> actions) {
   return <Widget>[
-    ...separatedBy(actions, SizedBox(width: edge.gap)),
-    ActionEdgeGap(edge),
+    ...separatedBy(actions, const SizedBox(width: barButtonGap)),
+    const ActionEdgeGap(),
   ];
 }
 
 class ActionEdgeGap extends StatelessWidget {
-  const ActionEdgeGap(this.edge, {super.key});
-
-  final AppBarActionEdge edge;
+  const ActionEdgeGap({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: edge.spaceOf(context, ViewScope.isMobileOf(context)),
-    );
+    return SizedBox(width: appBarActionInset(context, isCompactBar(context)));
   }
 }
 
@@ -636,7 +593,7 @@ class AppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final compact = isCompactBar(context, ViewScope.isMobileOf(context));
+    final compact = isCompactBar(context);
     final leading = this.leading;
     Widget? title = this.title;
     if (title != null) {

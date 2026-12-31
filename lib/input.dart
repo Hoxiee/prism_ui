@@ -13,12 +13,10 @@ import 'package:prism_ui/theme_data.dart';
 /// Single-line while hidden: Flutter cannot obscure more than one line.
 class SecretTextFormField extends StatefulWidget {
   final TextEditingController controller;
-  final FocusNode? focusNode;
   final InputDecoration decoration;
   final int? maxLines;
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
-  final TextInputAction? textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
   final FormFieldValidator<String>? validator;
   final bool autofocus;
@@ -26,12 +24,10 @@ class SecretTextFormField extends StatefulWidget {
   const SecretTextFormField({
     super.key,
     required this.controller,
-    this.focusNode,
     this.decoration = const InputDecoration(),
     this.maxLines = 1,
     this.maxLength,
     this.inputFormatters,
-    this.textInputAction,
     this.onFieldSubmitted,
     this.validator,
     this.autofocus = false,
@@ -49,7 +45,6 @@ class _SecretTextFormFieldState extends State<SecretTextFormField> {
     final localizations = UiLocalizations.of(context);
     return TextFormField(
       autofocus: widget.autofocus,
-      focusNode: widget.focusNode,
       controller: widget.controller,
       obscureText: _obscure,
       keyboardType: TextInputType.visiblePassword,
@@ -58,7 +53,6 @@ class _SecretTextFormFieldState extends State<SecretTextFormField> {
       maxLines: _obscure ? 1 : widget.maxLines,
       minLines: 1,
       inputFormatters: _limited(widget.inputFormatters, widget.maxLength),
-      textInputAction: widget.textInputAction,
       onFieldSubmitted: widget.onFieldSubmitted,
       validator: widget.validator,
       decoration: widget.decoration.copyWith(
@@ -94,6 +88,9 @@ class InputDialog extends StatefulWidget {
   final String value;
   final String? suffixText;
   final String? labelText;
+
+  /// Shown whole between the title and the field.
+  final String? description;
   final String? resetValue;
   final String? hintText;
   final FormFieldValidator<String>? validator;
@@ -105,6 +102,10 @@ class InputDialog extends StatefulWidget {
   /// Passing [TextInputType.url] also turns off correction and learning;
   /// null shows the same keyboard with both left on.
   final TextInputType? keyboardType;
+
+  /// Whether what is typed is corrected and learned, in place of what
+  /// [keyboardType] makes of it.
+  final bool? corrects;
   final bool selectAll;
 
   const InputDialog({
@@ -117,9 +118,11 @@ class InputDialog extends StatefulWidget {
     this.validator,
     this.obscureText,
     this.labelText,
+    this.description,
     this.maxLength,
     this.inputFormatters,
     this.keyboardType,
+    this.corrects,
     this.selectAll = false,
     this.autovalidateMode = AutovalidateMode.onUserInteraction,
   });
@@ -174,7 +177,8 @@ class _InputDialogState extends State<InputDialog> {
   Widget build(BuildContext context) {
     final localizations = UiLocalizations.of(context);
     // Not the type in effect: a name gets the URL keyboard too, by default.
-    final holdsUrl = widget.keyboardType == TextInputType.url;
+    final corrects =
+        widget.corrects ?? widget.keyboardType != TextInputType.url;
     final decoration = InputDecoration(
       suffixText: suffixText,
       hintText: widget.hintText ?? widget.labelText,
@@ -208,6 +212,11 @@ class _InputDialogState extends State<InputDialog> {
         child: Wrap(
           runSpacing: 16,
           children: [
+            if (widget.description case final description?)
+              Padding(
+                padding: AlertDialog.fieldTextPadding,
+                child: Text(description),
+              ),
             if (widget.obscureText == true)
               SecretTextFormField(
                 autofocus: widget.selectAll,
@@ -229,8 +238,8 @@ class _InputDialogState extends State<InputDialog> {
                   widget.maxLength,
                 ),
                 keyboardType: widget.keyboardType ?? TextInputType.url,
-                autocorrect: !holdsUrl,
-                enableIMEPersonalizedLearning: !holdsUrl,
+                autocorrect: corrects,
+                enableIMEPersonalizedLearning: corrects,
                 maxLines: null,
                 minLines: 1,
                 controller: _textController,
