@@ -247,9 +247,14 @@ class FadePageRoute<T> extends PageRoute<T>
     Widget child,
   ) {
     return dragBackDetector(
-      isDragBackActive
-          ? dragBackSlide(context, animation, child)
-          : FadeTransition(opacity: animation, child: child),
+      dragBackSlide(
+        context,
+        animation,
+        FadeTransition(
+          opacity: isDragBackActive ? kAlwaysCompleteAnimation : animation,
+          child: child,
+        ),
+      ),
     );
   }
 

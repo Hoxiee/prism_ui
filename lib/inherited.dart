@@ -26,6 +26,29 @@ class PageActivityScope extends InheritedWidget {
   }
 }
 
+/// Hands pages that switch in place of one another, as tabs do, the state of
+/// that switch.
+class PageSwitchScope extends InheritedWidget {
+  final ValueListenable<bool> switching;
+
+  const PageSwitchScope({
+    super.key,
+    required this.switching,
+    required super.child,
+  });
+
+  static ValueListenable<bool>? of(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<PageSwitchScope>()
+        ?.switching;
+  }
+
+  @override
+  bool updateShouldNotify(PageSwitchScope oldWidget) {
+    return switching != oldWidget.switching;
+  }
+}
+
 class BottomInsetScope extends InheritedWidget {
   static const double dockedSearchHeight = 48;
   static const double dockedSearchMargin = 16;

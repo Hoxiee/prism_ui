@@ -18,19 +18,15 @@ bool get isDesktopPlatform => switch (defaultTargetPlatform) {
   TargetPlatform.macOS ||
   TargetPlatform.linux ||
   TargetPlatform.windows => true,
-  TargetPlatform.android ||
-  TargetPlatform.iOS ||
-  TargetPlatform.fuchsia => false,
+  _ => false,
 };
 
 TextSelectionControls textSelectionControlsFor(TargetPlatform platform) =>
     switch (platform) {
-      TargetPlatform.android ||
-      TargetPlatform.iOS ||
-      TargetPlatform.fuchsia => _touchTextSelectionControls,
       TargetPlatform.macOS ||
       TargetPlatform.linux ||
       TargetPlatform.windows => _pointerTextSelectionControls,
+      _ => _touchTextSelectionControls,
     };
 
 final TextSelectionControls _touchTextSelectionControls =

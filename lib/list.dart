@@ -177,6 +177,52 @@ class HeaderWithActions extends StatelessWidget {
   }
 }
 
+// The hit target extends into the header gap, but the ink follows the glyph.
+class _HeaderActionShape extends OutlinedBorder {
+  const _HeaderActionShape(this.padding, {super.side});
+
+  final EdgeInsets padding;
+
+  Rect _bounds(Rect rect) {
+    final content = padding.deflateRect(rect);
+    final size = math.min(IconButton.minimumSize, content.shortestSide);
+    return Rect.fromCenter(center: content.center, width: size, height: size);
+  }
+
+  @override
+  _HeaderActionShape copyWith({BorderSide? side}) =>
+      _HeaderActionShape(padding, side: side ?? this.side);
+
+  @override
+  _HeaderActionShape scale(double t) => copyWith(side: side.scale(t));
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      AppShape.circle.getOuterPath(_bounds(rect));
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      AppShape.circle.copyWith(side: side).getInnerPath(_bounds(rect));
+
+  @override
+  bool get preferPaintInterior => true;
+
+  @override
+  void paintInterior(
+    Canvas canvas,
+    Rect rect,
+    Paint paint, {
+    TextDirection? textDirection,
+  }) {
+    AppShape.circle.paintInterior(canvas, _bounds(rect), paint);
+  }
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    AppShape.circle.copyWith(side: side).paint(canvas, _bounds(rect));
+  }
+}
+
 class _HeaderActions extends StatelessWidget {
   const _HeaderActions({required this.actions, required this.padding});
 
@@ -206,6 +252,7 @@ class _HeaderActions extends StatelessWidget {
         backgroundColor: Colors.transparent,
         minimumSize: Size.zero,
         padding: padding,
+        shape: _HeaderActionShape(padding),
         iconSize: HeaderWithActions._glyphSize,
         tapTargetSize: TapTargetSize.shrinkWrap,
         pressLook: PressLook.tint,

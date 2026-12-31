@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/sheet_navigator.dart';
 import 'package:prism_ui/route_scope.dart';
 
@@ -10,9 +11,13 @@ import 'package:prism_ui/route_scope.dart';
 /// or drag a page is listed here and nowhere else.
 class _RouteMotion {
   _RouteMotion(BuildContext context)
-    : this._(routesCarrying(context).toList(), sheetCoverOf(context));
+    : this._(
+        routesCarrying(context).toList(),
+        sheetCoverOf(context),
+        PageSwitchScope.of(context),
+      );
 
-  _RouteMotion._(this._routes, SheetCover cover)
+  _RouteMotion._(this._routes, SheetCover cover, ValueListenable<bool>? tabs)
     : _animations = [
         for (final route in _routes) ...[
           ?route.animation,
@@ -24,6 +29,7 @@ class _RouteMotion {
         for (final route in _routes)
           ?route.navigator?.userGestureInProgressNotifier,
         cover.betweenDetents,
+        ?tabs,
       ];
 
   final List<ModalRoute<Object?>> _routes;
@@ -87,7 +93,8 @@ class _RouteMotion {
   }
 }
 
-/// Whether a route transition, a sheet or a drag moves this page or covers it.
+/// Whether a route transition, a tab switch, a sheet or a drag moves this page
+/// or covers it.
 bool isRouteMoving(BuildContext context) => _RouteMotion(context).isMoving;
 
 bool isRouteArriving(BuildContext context) => _RouteMotion(context).isArriving;
@@ -96,18 +103,23 @@ Future<void> whenRouteSettled(BuildContext context) =>
     _RouteMotion(context).whenSettled();
 
 /// Holds list refreshes while the page's route is pushed, popped, covered,
-/// uncovered or dragged back, and replays the latest one per key once settled.
+/// uncovered or dragged back, or its tab is switched, and replays the latest
+/// one per key once settled.
 mixin RouteMotionHoldMixin<T extends StatefulWidget> on State<T> {
   static const _defaultKey = Object();
 
   ModalRoute<Object?>? _route;
+  ValueListenable<bool>? _tabs;
   _RouteMotion? _motion;
   final _heldUpdates = <Object, VoidCallback>{};
   var _settleRun = 0;
   var _settling = false;
 
+  @protected
+  bool get holdsUpdates => _settling || (_motion?.isMoving ?? false);
+
   void updateWhenRouteSettled(VoidCallback update, {Object key = _defaultKey}) {
-    if (_settling || (_motion?.isMoving ?? false)) {
+    if (holdsUpdates) {
       _heldUpdates[key] = update;
       return;
     }
@@ -129,11 +141,13 @@ mixin RouteMotionHoldMixin<T extends StatefulWidget> on State<T> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = routeOf(context);
-    if (_motion != null && identical(route, _route)) {
+    final tabs = PageSwitchScope.of(context);
+    if (_motion != null && identical(route, _route) && tabs == _tabs) {
       return;
     }
     _detach();
     _route = route;
+    _tabs = tabs;
     _motion = _RouteMotion(context)..addListener(_handleStatus, _releaseHeld);
   }
 

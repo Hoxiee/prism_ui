@@ -92,4 +92,33 @@ void main() {
     await tester.pump();
     expect(state.applied, ['a2', 'b1']);
   });
+
+  testWidgets('RouteMotionHoldMixin holds while the page is switched', (
+    tester,
+  ) async {
+    Future<void> pump(ValueNotifier<bool> switching) => tester.pumpWidget(
+      HostApp(
+        home: PageSwitchScope(switching: switching, child: const _HeldPage()),
+      ),
+    );
+    final first = ValueNotifier(false);
+    await pump(first);
+    final state = tester.state<_HeldPageState>(find.byType(_HeldPage));
+
+    first.value = true;
+    state.schedule('a1');
+    state.schedule('a2');
+    expect(state.applied, isEmpty);
+    first.value = false;
+    await tester.pump();
+    expect(state.applied, ['a2']);
+
+    final second = ValueNotifier(true);
+    await pump(second);
+    state.schedule('b1');
+    expect(state.applied, ['a2']);
+    second.value = false;
+    await tester.pump();
+    expect(state.applied, ['a2', 'b1']);
+  });
 }

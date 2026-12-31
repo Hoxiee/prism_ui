@@ -59,9 +59,7 @@ class _TooltipBox extends StatelessWidget {
       TargetPlatform.macOS ||
       TargetPlatform.linux ||
       TargetPlatform.windows => true,
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.iOS => false,
+      _ => false,
     };
     final dark = Theme.brightnessOf(context) == Brightness.dark;
     final style = AppTextStyle.subheadline

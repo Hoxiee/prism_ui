@@ -52,8 +52,6 @@ ColorScheme _defaultScheme(Brightness brightness) =>
   TargetPlatform platform, {
   bool display = false,
 }) => switch (platform) {
-  TargetPlatform.android ||
-  TargetPlatform.fuchsia => (family: 'Roboto', fallback: null),
   // Apple switches between SF Pro Display and Text at 20 pt.
   TargetPlatform.iOS => (
     family: display ? 'CupertinoSystemDisplay' : 'CupertinoSystemText',
@@ -62,6 +60,7 @@ ColorScheme _defaultScheme(Brightness brightness) =>
   TargetPlatform.macOS => (family: '.AppleSystemUIFont', fallback: null),
   TargetPlatform.windows => (family: 'Segoe UI', fallback: null),
   TargetPlatform.linux => (family: 'Roboto', fallback: _linuxFallback),
+  _ => (family: 'Roboto', fallback: null),
 };
 
 class ThemeData {

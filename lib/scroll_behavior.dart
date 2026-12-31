@@ -6,13 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/scroll.dart';
 import 'package:prism_ui/theme_data.dart';
 
+// A Flutter port may add a platform this SDK has no name for, so this package's
+// platform switches take Android's branch with a wildcard.
 bool isTouchPlatform(TargetPlatform platform) => switch (platform) {
-  TargetPlatform.android ||
-  TargetPlatform.iOS ||
-  TargetPlatform.fuchsia => true,
   TargetPlatform.linux ||
   TargetPlatform.macOS ||
   TargetPlatform.windows => false,
+  _ => true,
 };
 
 class BaseScrollBehavior extends ScrollBehavior {
@@ -57,11 +57,6 @@ class BaseScrollBehavior extends ScrollBehavior {
     ScrollableDetails details,
   ) {
     return switch (getPlatform(context)) {
-      TargetPlatform.android => StretchingOverscrollIndicator(
-        axisDirection: details.direction,
-        clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
-        child: child,
-      ),
       TargetPlatform.fuchsia => GlowingOverscrollIndicator(
         axisDirection: details.direction,
         color: Theme.of(context).colorScheme.secondary,
@@ -71,6 +66,11 @@ class BaseScrollBehavior extends ScrollBehavior {
       TargetPlatform.linux ||
       TargetPlatform.macOS ||
       TargetPlatform.windows => child,
+      _ => StretchingOverscrollIndicator(
+        axisDirection: details.direction,
+        clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
+        child: child,
+      ),
     };
   }
 
