@@ -113,13 +113,13 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
     switch (defaultTargetPlatform) {
       case TargetPlatform.iOS:
         controlSlop = slop;
-      case TargetPlatform.android || TargetPlatform.fuchsia:
-        // Text selection ignores the settings; on iOS it yields to any drag.
-        controlSlop = math.max(slop, kTouchSlop);
       case TargetPlatform.linux ||
           TargetPlatform.macOS ||
           TargetPlatform.windows:
         return false;
+      default:
+        // Text selection ignores the settings; on iOS it yields to any drag.
+        controlSlop = math.max(slop, kTouchSlop);
     }
     return before.dx > controlSlop &&
         now.dx > _claimRatio * slop &&
