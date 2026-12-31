@@ -1116,7 +1116,7 @@ class _RenderCardTransition extends RenderProxyBox {
           insideInterior) {
         _clipLayer.layer = null;
         paintCard(context, offset);
-      } else if (covered > 0 && _animation.isCompleted) {
+      } else if (_animation.isCompleted) {
         _clipLayer.layer = null;
         paintCard(context, offset);
         _paintCorners(context.canvas, offset + card.topLeft);

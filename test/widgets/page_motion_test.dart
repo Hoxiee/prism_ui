@@ -101,4 +101,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(_top), findsNothing);
   });
+
+  testWidgets('a page keeps its corners filled as another sets off over it', (
+    tester,
+  ) async {
+    final navKey = GlobalKey<NavigatorState>();
+    const size = Size(412, 892);
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = size * 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: size,
+          devicePixelRatio: 2,
+          displayCornerRadii: BorderRadius.all(Radius.circular(40)),
+        ),
+        child: HostApp(
+          navigatorKey: navKey,
+          home: const ColoredBox(
+            color: Color(0xFF00FF00),
+            child: SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    final route = CardPageRoute<void>(builder: (_) => const SizedBox.expand());
+    navKey.currentState!.push(route);
+    await tester.pump();
+    expect(route.animation!.value, 0);
+    final points = [
+      for (final x in [1.0, size.width - 1])
+        for (final y in [1.0, size.height - 1]) Offset(x, y),
+    ];
+    final atRest = [for (final point in points) await _pixelAt(tester, point)];
+    for (var frame = 0; route.animation!.value == 0; frame++) {
+      expect(frame, lessThan(5), reason: 'the push never sets off');
+      await tester.pump(const Duration(milliseconds: 4));
+    }
+    for (final (index, point) in points.indexed) {
+      expect(atRest[index].a, 1, reason: 'corner $point is see-through');
+      // The page coming in is over the trailing corners by now.
+      if (point.dx > size.width / 2) {
+        continue;
+      }
+      final moving = await _pixelAt(tester, point);
+      for (final (before, after) in [
+        (atRest[index].r, moving.r),
+        (atRest[index].g, moving.g),
+        (atRest[index].b, moving.b),
+      ]) {
+        expect(after, closeTo(before, 0.05), reason: 'corner $point jumps');
+      }
+    }
+    await tester.pumpAndSettle();
+  });
 }
