@@ -47,8 +47,13 @@ class BaseScrollBehavior extends ScrollBehavior {
   }
 
   @override
-  ScrollPhysics getScrollPhysics(BuildContext context) => _bounces(context)
-      ? const BouncingScrollPhysics(parent: RangeMaintainingScrollPhysics())
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      _bounces(context) || getPlatform(context) == TargetPlatform.iOS
+      ? const PromptScrollPhysics(
+          parent: BouncingScrollPhysics(
+            parent: RangeMaintainingScrollPhysics(),
+          ),
+        )
       : super.getScrollPhysics(context);
 
   @override
@@ -113,6 +118,20 @@ class ShowBarScrollBehavior extends BaseScrollBehavior {
 
   @override
   bool showScrollbar(BuildContext context) => true;
+}
+
+/// Flutter's bounce holds back the first 3.5 dp of a drag, and again after a
+/// pause in it. A UIScrollView does neither.
+class PromptScrollPhysics extends ScrollPhysics {
+  const PromptScrollPhysics({super.parent});
+
+  @override
+  PromptScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return PromptScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  double? get dragStartDistanceMotionThreshold => null;
 }
 
 class NextClampingScrollPhysics extends ClampingScrollPhysics {
