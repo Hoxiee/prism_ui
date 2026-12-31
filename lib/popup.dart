@@ -102,12 +102,7 @@ const _dropletAbsorbed = Interval(0.6, 0.9, curve: Curves.easeInOut);
 
 // As measured on iOS 27 (.agents/architecture.md, Popup Motion): one spring
 // opens the menu, a later one squares off its capsule corners.
-final _open = SpringSimulation(
-  SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 0.754),
-  0,
-  1,
-  0,
-);
+final _open = SpringSimulation(popupOpenSpring, 0, 1, 0);
 final _corners = SpringSimulation(
   SpringDescription.withDampingRatio(mass: 1, stiffness: 324, ratio: 0.75),
   1,

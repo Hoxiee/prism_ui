@@ -27,7 +27,7 @@ enum ColorStyle {
 ColorScheme seededColorScheme({
   required Color seedColor,
   required Brightness brightness,
-  ColorStyle style = ColorStyle.vivid,
+  required ColorStyle style,
 }) {
   final dark = brightness == Brightness.dark;
   final source = Hct.fromInt(seedColor.toARGB32());

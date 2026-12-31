@@ -108,6 +108,10 @@ class InputDialog extends StatefulWidget {
   /// Passing [TextInputType.url] also turns off correction and learning;
   /// null shows the same keyboard with both left on.
   final TextInputType? keyboardType;
+
+  /// Whether what is typed is corrected and learned, in place of what
+  /// [keyboardType] makes of it.
+  final bool? corrects;
   final bool selectAll;
 
   const InputDialog({
@@ -124,6 +128,7 @@ class InputDialog extends StatefulWidget {
     this.maxLength,
     this.inputFormatters,
     this.keyboardType,
+    this.corrects,
     this.selectAll = false,
     this.autovalidateMode = AutovalidateMode.onUserInteraction,
   });
@@ -178,7 +183,8 @@ class _InputDialogState extends State<InputDialog> {
   Widget build(BuildContext context) {
     final localizations = UiLocalizations.of(context);
     // Not the type in effect: a name gets the URL keyboard too, by default.
-    final holdsUrl = widget.keyboardType == TextInputType.url;
+    final corrects =
+        widget.corrects ?? widget.keyboardType != TextInputType.url;
     final decoration = InputDecoration(
       suffixText: suffixText,
       hintText: widget.hintText ?? widget.labelText,
@@ -238,8 +244,8 @@ class _InputDialogState extends State<InputDialog> {
                   widget.maxLength,
                 ),
                 keyboardType: widget.keyboardType ?? TextInputType.url,
-                autocorrect: !holdsUrl,
-                enableIMEPersonalizedLearning: !holdsUrl,
+                autocorrect: corrects,
+                enableIMEPersonalizedLearning: corrects,
                 maxLines: null,
                 minLines: 1,
                 controller: _textController,
