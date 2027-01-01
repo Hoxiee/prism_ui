@@ -6,6 +6,37 @@ import 'package:prism_ui/prism_ui.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('a button disabled on tap releases its pressed style', (
+    tester,
+  ) async {
+    var saving = false;
+    await tester.pumpWidget(
+      HostApp(
+        home: Center(
+          child: StatefulBuilder(
+            builder: (context, update) => FilledButton(
+              onPressed: saving ? null : () => update(() => saving = true),
+              child: Text(saving ? 'Saving' : 'Save'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Save')),
+    );
+    await tester.pumpAndSettle();
+    final states = tester
+        .widget<PressSurface>(find.byType(PressSurface))
+        .statesController!;
+    expect(states.value, contains(WidgetState.pressed));
+    await gesture.up();
+    await tester.pump();
+    expect(find.text('Saving'), findsOneWidget);
+    expect(states.value, contains(WidgetState.disabled));
+    expect(states.value, isNot(contains(WidgetState.pressed)));
+  });
+
   testWidgets('a mouse press dragged off a card it won at once fades', (
     tester,
   ) async {
